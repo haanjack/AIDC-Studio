@@ -2,7 +2,7 @@ import { resolveCatalog, type CatalogLibrary, type Project } from '../../core/sr
 import type { ThermalMetrics, ThermalOptions, ThermalResult } from './types.ts';
 
 /** Bump when the solver, boundaries or experiment interpretation changes. */
-export const THERMAL_SOLVER_VERSION = 'cfd-lite/2026-12-05.1';
+export const THERMAL_SOLVER_VERSION = 'cfd-lite/2026-12-23.1';
 export type ExperimentKind = 'baseline' | 'load' | 'supply' | 'containment' | 'cooling-loss';
 export type ExperimentStatus = 'pending' | 'running' | 'done' | 'cancelled' | 'error' | 'unavailable';
 export interface ExperimentInputs {
@@ -122,6 +122,7 @@ export function buildExperimentCases(baseline: ExperimentInputs): ExperimentCase
   const catalog = resolveCatalog(project, library);
   const racks = project.equipment.filter(e => e.hallId === options.hallId && catalog.items.get(e.catalogId)?.category.endsWith('-rack'));
   const cooler = project.equipment.find(e => e.hallId === options.hallId && ['crah', 'fan-wall'].includes(catalog.items.get(e.catalogId)?.category ?? '') && !(options.disabledCoolerIds ?? []).includes(e.id));
+  const underfloor = options.raisedFloorPlacement !== 'off' && project.halls.some(h => h.id === options.hallId && h.raisedFloorSupply);
   const make = (kind: ExperimentKind, p = project, o = options, changedIds: string[] = [], available = true): ExperimentCase => ({ kind, inputs: kind === 'baseline' ? baseline : captureExperiment(p, o, library), sha256: '', status: available ? 'pending' : 'unavailable', result: null, progress: null, error: null, changedIds });
   // Apply the 20% increase explicitly to each rack: per-rack loadFactor otherwise overrides the global option.
   const loaded = structuredClone(project), loadedOptions = structuredClone(options);
@@ -137,7 +138,7 @@ export function buildExperimentCases(baseline: ExperimentInputs): ExperimentCase
     make('load', loaded, loadedOptions, [...rackIds], racks.length > 0),
     make('supply', project, { ...options, supplyAirC: (options.supplyAirC ?? project.cooling?.supplyAirC ?? 24) + 2 }),
     make('containment', project, { ...options, overrides: { ...options.overrides, containment: 'none' } }, project.containments.filter(c => c.hallId === options.hallId).map(c => c.id), options.overrides?.containment !== 'none' && project.containments.some(c => c.hallId === options.hallId)),
-    make('cooling-loss', project, { ...options, disabledCoolerIds: [...(options.disabledCoolerIds ?? []), ...(cooler ? [cooler.id] : [])] }, cooler ? [cooler.id] : [], !!cooler && options.roomCoolers !== 'none'),
+    make('cooling-loss', project, { ...options, disabledCoolerIds: [...(options.disabledCoolerIds ?? []), ...(cooler ? [cooler.id] : [])] }, cooler ? [cooler.id] : [], !underfloor && !!cooler && options.roomCoolers !== 'none'),
   ];
 }
 

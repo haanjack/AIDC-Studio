@@ -1,5 +1,6 @@
+import {StudyLayout} from '../ui/StudyLayout.tsx';
 import {useMemo,useRef,useState} from 'react';
-import {ENERGY_REFERENCE_IDS,dryChwTemperatureLimit,energySuTarget,findCatalogItem,linkedThermalPlant,energyCsv,energySettings,findStandard,workloadPlatform,type EnergySettings,type EnergySnapshot} from '@aidc/core';
+import {ENERGY_REFERENCE_IDS,dryChwTemperatureLimit,energySuTarget,findCatalogItem,linkedThermalPlant,energyCsv,energyConditionAtHour,energySettings,findStandard,workloadPlatform,type EnergySettings,type EnergySnapshot} from '@aidc/core';
 import {isDesignOf,useApp} from '../store/appStore.ts';
 import {useEnergy} from '../app/energy.ts';
 import {openHeatRejection} from '../app/coolingNav.ts';
@@ -98,16 +99,15 @@ export function EnergyWorkspace(){
  const exportJson=()=>result&&downloadText(JSON.stringify({provenance:'simulated',projectId:project.id,projectUpdatedAt:project.updatedAt,result},null,2),`${project.id}-energy-heat.json`,'application/json');
  return <div className="energy-workspace" data-energy-study>
   <div className="cable-heading"><div><h3>{t('energy.title')}</h3><p className="task-help">{t('energy.intro')}</p></div><span className="badge">{t('energy.model')}</span></div>
-  <p className="hint">{t('energy.scope')}</p><p className="energy-assumptions-notice" data-energy-scope>{t(settings.loadSource==='workloads'?'workflow.integration.energy.workloadScope':'workflow.energy.scope')}</p>
   {!!linkedPlant.length&&<p data-linked-plant>{t('workflow.integration.energy.plant',{n:linkedPlant.length})}</p>}
-  <div className="row wrap energy-actions" data-ro-allow>
+  <StudyLayout hasResult={!!result} actions={<>
    <button className="btn primary" data-energy-run disabled={invalidStored||!analysis||analysisPending||study.status==='running'} onClick={()=>study.run()}>{t(study.status==='running'?'energy.running':'energy.run')}{study.status==='running'?` ${Math.round(study.progress*100)}%`:''}</button>
    {study.status==='running'&&<button className="btn" onClick={()=>study.cancel()}>{t('energy.cancel')}</button>}
    {result&&<><button className="btn" data-energy-export onClick={exportJson}>{t('energy.export')}</button><button className="btn" onClick={()=>downloadText(energyCsv(result),`${project.id}-energy.csv`,'text/csv')}>CSV</button></>}
-  </div>
-  {study.status==='stale'&&<p role="status" data-energy-stale>{t('energy.stale')}</p>}{study.status==='error'&&<p role="alert">{t('energy.error')} <code>{study.error}</code></p>}{(invalid||invalidStored)&&<p role="alert">{invalid||t('energy.invalid')}</p>}
-  <details className="energy-inputs" open={!result}><summary>{t('energy.scenario')}</summary>
+  </>} inputs={<>
+  <details className="energy-inputs" open><summary>{t('energy.scenario')}</summary>
    <p className="hint">{t('energy.scenarioHint')}</p>
+   <p className="energy-assumptions-notice" data-energy-scope>{t(settings.loadSource==='workloads'?'workflow.integration.energy.workloadScope':'workflow.energy.scope')}</p>
    <SelectField label={t('workflow.integration.energy.source')} value={settings.loadSource??'manual'} options={[{value:'manual',label:t('workflow.integration.energy.manual')},{value:'workloads',label:t('workflow.integration.energy.workloads')}]} onChange={value=>patch({loadSource:value==='workloads'?'workloads':'manual'})}/>
    {settings.loadSource==='workloads'&&<div className="fields-2" data-energy-workload-starts>
     {project.workloads.map(w=>{
@@ -132,18 +132,37 @@ export function EnergyWorkspace(){
    </div>}
    {settings.loadSource==='workloads'&&<p className="hint">{t('workflow.integration.energy.supportLoad')}</p>}
    <div className="row wrap"><span>{t('energy.example')}</span>{(['daily','idle','summer'] as const).map(kind=><button key={kind} className="btn sm" data-energy-preset={kind} onClick={()=>preset(kind)}>{t(`energy.preset.${kind}`)}</button>)}</div>
-   <div className="energy-trace" data-energy-trace>{settings.points.map((p,i)=><div className="energy-trace-row" key={p.hour}>{i===0?<strong>0:00</strong>:<NumberField label={t('energy.start')} unit="h" min={1} max={settings.durationHours-1} value={p.hour} onChange={value=>patch({points:settings.points.map((row,j)=>i===j?{...row,hour:value}:row)})}/>}<NumberField label={t('energy.load')} unit="%" min={0} max={100} value={p.loadPct} onChange={value=>patch({points:settings.points.map((row,j)=>i===j?{...row,loadPct:value}:row)})}/><NumberField label={t('energy.outdoor')} unit="°C" min={-40} max={55} value={p.outdoorC} onChange={value=>patch({points:settings.points.map((row,j)=>i===j?{...row,outdoorC:value}:row)})}/><button className="btn ghost sm" aria-label={t('energy.removeHour',{hour:p.hour})} disabled={i===0} onClick={()=>patch({points:settings.points.filter((_,j)=>i!==j)})}>×</button></div>)}</div>
-   <button className="btn sm" disabled={settings.points.length>=settings.durationHours} onClick={()=>{const hour=Array.from({length:settings.durationHours},(_,i)=>i).find(h=>!settings.points.some(p=>p.hour===h));if(hour!==undefined){const prior=settings.points.filter(p=>p.hour<hour).at(-1)!;patch({points:[...settings.points,{...prior,hour}]});}}}>{t('energy.addHour')}</button>
+   <div className="energy-trace" data-energy-trace>
+    <div className="energy-trace-head" aria-hidden="true">
+     <span>{t('energy.start')}</span><span>{t('energy.load')}</span><span>{t('energy.outdoor')}</span>
+    </div>
+    {settings.points.map((p,i)=><div className="energy-trace-row" key={p.hour} role="group" aria-label={`${p.hour}:00`}>
+     {i===0?<strong>0:00</strong>:<NumberField label={t('energy.start')} unit="h" min={1} max={settings.durationHours-1} value={p.hour}
+       onChange={value=>patch({points:settings.points.map((row,j)=>i===j?{...row,hour:value}:row)})}/>}
+     <NumberField label={t('energy.load')} unit="%" min={0} max={100} value={p.loadPct}
+       onChange={value=>patch({points:settings.points.map((row,j)=>i===j?{...row,loadPct:value}:row)})}/>
+     <NumberField label={t('energy.outdoor')} unit="°C" min={-40} max={55} value={p.outdoorC}
+       onChange={value=>patch({points:settings.points.map((row,j)=>i===j?{...row,outdoorC:value}:row)})}/>
+     <button className="btn ghost sm" aria-label={t('energy.removeHour',{hour:p.hour})} disabled={i===0}
+       onClick={()=>patch({points:settings.points.filter((_,j)=>i!==j)})}>×</button>
+    </div>)}
+   </div>
+   <button className="btn sm" disabled={settings.points.length>=settings.durationHours} onClick={()=>{const hour=Array.from({length:settings.durationHours},(_,i)=>i).find(h=>!settings.points.some(p=>p.hour===h));if(hour!==undefined){const prior=energyConditionAtHour(settings,hour);patch({points:[...settings.points,{...prior,hour}]});}}}>{t('energy.addHour')}</button>
    <SelectField label={t('energy.duration')} value={settings.durationHours} options={[24,48,168].map(n=>({value:n,label:`${n} h`}))} onChange={v=>patch({durationHours:Number(v)})}/>
   </details>
    <details ref={assumptions} className="energy-inputs" data-energy-assumptions>
     <summary>{t('energy.inputs')}{showChillerCounts&&<small className="hint"> · {t('energy.chillerCounts',{study:settings.chillerUnits,design:designChillerUnits})}</small>}</summary>
     <p className="hint">{t('energy.inputHint')}</p>
+    <p className="hint">{t('energy.scope')}</p>
     <button className="btn sm" onClick={()=>{setInvalid('');update(p=>{p.power.energyStudy={};});}}>{t('energy.reset')}</button>
      <div className="fields-3">{PARAMETERS.map(p=><NumberField key={p.key} id={`energy-${p.key}`} label={t(`energy.parameter.${p.key}`)}
       value={settings[p.key]??0} unit={p.unit} min={p.min} max={p.max} step={p.step??1}
       error={p.key===chillerField?chillerError:undefined} onChange={value=>patch({[p.key]:value})}/>)}</div>
    </details>
+  <details className="energy-inputs" data-energy-references><summary>{t('energy.references')}</summary><p className="hint">{t('energy.referenceScope')}</p><ul>{ENERGY_REFERENCE_IDS.map(id=>{const r=findStandard(id);return r?<li key={id}><a href={r.url} target="_blank" rel="noreferrer">{r.title}</a><p className="hint">{t(`energy.reference.${id.split('@')[0]}`)}</p></li>:null;})}</ul><p>{t('energy.notValidated')}</p></details>
+  </>}>
+  {study.status==='stale'&&<p role="status" data-energy-stale>{t('energy.stale')}</p>}{study.status==='error'&&<p role="alert">{t('energy.error')} <code>{study.error}</code></p>}{(invalid||invalidStored)&&<p role="alert">{invalid||t('energy.invalid')}</p>}
+   {!result&&!invalidStored&&<EnergyPreview settings={settings}/>}
    {result&&sample&&<section className="energy-results" data-energy-results data-ro-allow>
     <div className="grid-4 energy-summary"><Stat label={t('energy.totalEnergy')} value={`${fmt(result.summary.facilityKWh,0)} kWh`}/><Stat label={t('energy.peak')} value={kw(result.summary.peakKW)}/><Stat label={t('energy.pue')} value={pueUnavailable?t('energy.pueUnavailable'):fmt(result.summary.pue,3)}/><Stat label={t('energy.pendingHeat')} value={`${fmt(result.summary.unremovedKWh,0)} kWh`} delta={t('energy.issueHours',{n:result.summary.thermalIssueHours})}/></div>
     {pueUnavailable&&<div className="issue error energy-pue-issue">
@@ -200,7 +219,7 @@ export function EnergyWorkspace(){
     {key:'unremoved',header:t('energy.unremoved'),num:true,render:r=>fmt(r.unremovedKW)},{key:'fws',header:'FWS °C',num:true,render:r=>fmt(r.fwsSupplyC)},{key:'tcs',header:'TCS °C',num:true,render:r=>fmt(r.tcsSupplyMaxC)},
    ]}/></details>
   </section>}
-  <details className="energy-inputs" data-energy-references><summary>{t('energy.references')}</summary><p className="hint">{t('energy.referenceScope')}</p><ul>{ENERGY_REFERENCE_IDS.map(id=>{const r=findStandard(id);return r?<li key={id}><a href={r.url} target="_blank" rel="noreferrer">{r.title}</a><p className="hint">{t(`energy.reference.${id.split('@')[0]}`)}</p></li>:null;})}</ul><p>{t('energy.notValidated')}</p></details>
+  </StudyLayout>
  </div>;
 }
 function EnergyFlow({sample:s}:{sample:EnergySnapshot}){
@@ -213,4 +232,19 @@ function EnergyFlow({sample:s}:{sample:EnergySnapshot}){
   <p className="hint">{t('energy.toPlant')}</p><div className="energy-flow-out"><span>{t('energy.outdoorPlant')}<strong>{value(s.plantHeatKW)}</strong></span><b aria-hidden>→</b><span>{t('energy.externalHeat')}<strong>{value(s.externalHeatKW)}</strong><small>{t('energy.outdoorMotorHeat',{v:num(s.directHeatKW,1)})}</small></span></div>
   <p className={s.unremovedKW>1e-4?'energy-alert':'hint'}>{t('energy.balanceLine',{power:num(s.facilityKW,1),out:num(s.externalHeatKW,1),pending:num(s.unremovedKW,1),residual:num(s.heatResidualKW,6)})}</p>
  </div>;
+}
+
+// An input preview only. Keep it separate from the solver's power and heat results.
+function EnergyPreview({settings}:{settings:EnergySettings}) {
+ const {t}=useI18n();
+ const points=Array.from({length:settings.durationHours},(_,hour)=>energyConditionAtHour(settings,hour));
+ const chart=(key:'loadPct'|'outdoorC',title:string,unit:string)=>
+   <LineChart title={title} height={180} step series={[{key,name:title,points:points.map((p,x)=>({x,y:p[key]}))}]}
+     xFormat={x=>`${x}:00`} yFormat={v=>`${v}${unit}`}/>;
+ return <section className="study-preview" data-energy-preview>
+   <h3>{t('shell.study.preview')} · {settings.durationHours} h</h3>
+   {settings.loadSource==='workloads'&&<p className="hint">{t('workflow.integration.energy.supportLoad')}</p>}
+   {chart('loadPct',t(settings.loadSource==='workloads'?'shell.study.support':'shell.study.profile'),'%')}
+   {chart('outdoorC',t('energy.outdoor'),' °C')}
+ </section>;
 }

@@ -1,0 +1,254 @@
+// Exercise the packaged app and its real local server using a throwaway profile.
+// node tools/quality/desktop-study-review.mjs --executable /path/to/AIDC-Studio [--output directory] [--view3d]
+import assert from 'node:assert/strict';
+import { copyFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { _electron as electron } from 'playwright';
+
+const { values } = parseArgs({ options: {
+  executable: { type: 'string' }, output: { type: 'string', default: '_workspace/desktop-study-review' },
+  view3d: { type: 'boolean' },
+} });
+assert.ok(values.executable, 'Specify the packaged app executable with --executable');
+await mkdir(values.output, { recursive: true });
+const out = await mkdtemp(resolve(values.output, 'run-'));
+const data = resolve(out, 'projects'), profile = resolve(out, 'profile');
+await mkdir(data);
+const id = 'rail-tp8-ep8';
+await copyFile(resolve('examples/architecture', id + '.aidc.json'), resolve(data, id + '.json'));
+const env = { ...process.env, AIDC_DESKTOP_USER_DATA: profile, AIDC_DATA_DIR: data, AIDC_SEED: '0' };
+delete env.ELECTRON_RUN_AS_NODE;
+const report = { platform: process.platform, arch: process.arch, errors: [], checks: [] };
+console.log(out);
+let desktop, page;
+const el = selector => page.locator(selector);
+const shot = async name => {
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: resolve(out, name + '.png'), scale: 'css' });
+  report.checks.push(name);
+  console.log(name);
+};
+const press = key => page.keyboard.press(key);
+const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+const ready = () => page.waitForFunction(() => {
+  const state = window.__aidcApp?.getState();
+  return state && !state.atHome && !state.projectLoading && !state.analysisPending && state.analysis;
+});
+async function start() {
+  desktop = await electron.launch({ executablePath: resolve(values.executable), env, args: ['--user-data-dir=' + profile], timeout: 60000 });
+  page = await desktop.firstWindow({ timeout: 60000 });
+  page.setDefaultTimeout(20000);
+  page.on('pageerror', err => report.errors.push(err.message));
+  page.on('console', msg => { if (msg.type() === 'error') report.errors.push(msg.text()); });
+  await el('.app').waitFor();
+  report.runtime = await desktop.evaluate(({ app }) => ({
+    electron: process.versions.electron, packaged: app.isPackaged, userData: app.getPath('userData'),
+  }));
+  assert.ok(report.runtime.packaged);
+  const recent = el('[data-home-recent="' + id + '"]');
+  await recent.or(el('[data-quick-find]')).first().waitFor();
+  if (await recent.isVisible()) await recent.click();
+  await ready();
+  assert.equal(await page.evaluate(() => window.__aidcApp.getState().project.id), id);
+  await desktop.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.setContentSize(1920, 1080);
+    win.center();
+  });
+  await page.waitForFunction(() => innerWidth === 1920 && innerHeight === 1080);
+  report.screen = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio }));
+}
+async function appearance(language, theme) {
+  const menu = el('.topbar-more');
+  const settings = el('.workspace-sidebar [data-settings-button]');
+  const hall = el('[data-hall-tabs-bar] [data-hall-menu-toggle]');
+  await el('.nav').evaluate(nav => { nav.scrollTop = nav.scrollHeight; });
+  const prefs = await settings.boundingBox(), project = await menu.boundingBox(), manage = await hall.boundingBox();
+  assert.ok(prefs.x < 24 && prefs.y + prefs.height >= report.screen.height - 16);
+  assert.ok(project.y < 24 && project.x + project.width <= report.screen.width && project.x > report.screen.width - 230);
+  assert.ok(manage.y >= project.y + project.height);
+  for (const button of [menu, hall, settings]) assert.match(await button.innerText(), /[A-Za-z가-힣]/);
+  await el('.nav').evaluate(nav => { nav.scrollTop = 0; });
+  await hall.click();
+  await el('[data-hall-tabs-bar] [data-hall-action="rename"]').waitFor();
+  await press('Escape');
+  assert.equal(await hall.getAttribute('aria-expanded'), 'false');
+  await hall.click();
+  await el('[data-open-analysis]').focus();
+  await page.waitForFunction(() => !document.querySelector('[data-hall-tabs-bar] .hall-menu-pop'));
+  await menu.click();
+  await el('[data-menu-project-settings]').click();
+  await el('[data-settings-content="project"]').waitFor();
+  await press('Escape');
+  await page.waitForFunction(() => document.activeElement?.matches('.topbar-more'));
+  await settings.click();
+  await el('[data-settings-dialog] [data-ui-locale-select]').selectOption(language);
+  await el('[data-settings-theme]').selectOption(theme);
+  await el('[data-settings-close]').click();
+  await page.waitForFunction(() => document.activeElement?.matches('[data-settings-button]'));
+  assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+  await press(mod + '+,');
+  await el('[data-settings-dialog]').waitFor();
+  await press('Escape');
+  await el('[data-settings-dialog]').waitFor({ state: 'detached' });
+  await hall.click();
+  await shot('hall-' + language);
+  await menu.click();
+  assert.equal(await hall.getAttribute('aria-expanded'), 'false');
+  await shot('project-' + language);
+  await press('Escape');
+}
+async function find(query) {
+  await press(mod + '+k');
+  await el('.quick-find input').fill(query);
+  await el('.quick-find [cmdk-item][aria-selected=true]').waitFor();
+}
+const run = async study => {
+  await el('[data-' + study + '-run]').click();
+  await el('[data-' + study + '-results]').waitFor();
+};
+async function checkSplit() {
+  const [input, output] = await Promise.all([el('.study-inputs').boundingBox(), el('.study-output').boundingBox()]);
+  assert.ok(output.x >= input.x + input.width && Math.abs(input.y - output.y) < 2, 'Expected adjacent panes');
+  assert.ok(await el('.panel-body').evaluate(e => e.scrollWidth <= e.clientWidth + 1), 'Horizontal overflow');
+}
+try {
+  await start();
+  await appearance('en', 'dark');
+  await el('[data-nav-page=cooling]').click();
+  await el('[data-term=heat-capture]').first().focus();
+  await el('.term-pop').waitFor();
+  await press('Escape');
+  await el('.term-pop').waitFor({ state: 'detached' });
+  await find('수랭');
+  await press('Enter');
+  await el('[data-hydraulics-preview]').waitFor();
+  await checkSplit();
+  const sort = el('[data-hydraulics-preview] .table-sort');
+  await sort.press('Enter');
+  assert.equal(await el('[data-hydraulics-preview] th[aria-sort]').getAttribute('aria-sort'), 'descending');
+  await sort.press('Space');
+  assert.equal(await el('[data-hydraulics-preview] th[aria-sort]').getAttribute('aria-sort'), 'ascending');
+  await run('hydraulics');
+  report.before = await el('.hydraulic-stats').innerText();
+  await shot('hydraulics-en');
+  await find('rack pressure');
+  await press('Tab');
+  await press('Enter');
+  await el('.quick-find').waitFor({ state: 'detached' });
+  assert.equal(await el('.study-inputs details[open]').count(), 1);
+  await find('rack pressure');
+  await shot('quick-find');
+  await press('Enter');
+  await page.waitForFunction(() => document.activeElement?.labels?.[0]?.textContent.includes('Rack pressure loss'));
+  await el('[data-quick-find]').click();
+  await el('.quick-find input').fill('CDU pump speed');
+  await press('Enter');
+  await page.waitForFunction(() => document.activeElement?.labels?.[0]?.textContent === 'CDU pump speed');
+  const speed = page.getByRole('spinbutton', { name: 'CDU pump speed' });
+  const changed = Number(await speed.inputValue()) + 10;
+  await speed.fill(String(changed));
+  await speed.press('Tab');
+  await el('[data-hydraulics-stale]').waitFor();
+  assert.equal(await el('[data-hydraulics-results]').count(), 0);
+  await ready();
+  await run('hydraulics');
+  report.after = await el('.hydraulic-stats').innerText();
+  assert.notEqual(report.after, report.before);
+  await el('[data-show-pipe-checks]').click();
+  const pipes = el('[data-hydraulic-pipe-results][open]');
+  await pipes.waitFor();
+  assert.equal(await el('.hydraulic-remedies').count(), 0, 'Do not diagnose low flow for a velocity warning');
+  await pipes.locator('.table-sort').click();
+  assert.ok(await pipes.locator('tbody tr').count() > 0);
+  await pipes.locator('summary').click();
+  const filter = page.getByRole('searchbox', { name: 'Find a rack' });
+  await filter.fill('SU01 B 03');
+  const matches = el('[data-hydraulics-results] table:visible tbody tr');
+  assert.equal(await matches.count(), 1);
+  assert.match(await matches.first().innerText(), /SU01-B-03/);
+  await filter.press('Escape');
+  assert.equal(await matches.count(), 8);
+  await page.getByRole('button', { name: 'Stacked', exact: true }).click();
+  await el('[data-layout=stacked]').waitFor();
+  assert.equal(await speed.inputValue(), String(changed));
+  await page.getByRole('button', { name: 'Side by side', exact: true }).click();
+  await checkSplit();
+  await el('[data-project-save]').click();
+  await page.waitForFunction(() => !window.__aidcApp.getState().dirty);
+  if (values.view3d) {
+    await el('[data-hydraulics-3d]').click();
+    await el('[data-analysis-window][open] canvas').first().waitFor({ timeout: 60000 });
+    // A mounted WebGL canvas can still be black while shaders compile. Inspect the
+    // centre of the actual desktop frame, excluding the legend and controls.
+    const deadline = Date.now() + 60000;
+    do {
+      await page.waitForTimeout(800);
+      report.frameColors = await desktop.evaluate(async ({ BrowserWindow }) => {
+        const frame = await BrowserWindow.getAllWindows()[0].webContents.capturePage({ x: 500, y: 280, width: 920, height: 520 });
+        const pixels = frame.toBitmap(), colors = new Set();
+        for (let i = 0; i < pixels.length; i += 244) colors.add(pixels.readUInt32LE(i));
+        return colors.size;
+      });
+    } while (report.frameColors < 100 && Date.now() < deadline);
+    await shot('hydraulics-3d');
+    assert.ok(report.frameColors >= 100, 'No rendered 3D view');
+    await el('[data-analysis-close]').click();
+    await el('[data-analysis-window][open]').waitFor({state:'detached'});
+  }
+  await appearance('ko', 'light');
+  await find('PUE');
+  await press('Enter');
+  await el('[data-energy-preview]').waitFor();
+  await checkSplit();
+  await find('외기온 13');
+  await press('Enter');
+  await page.waitForFunction(() => document.activeElement?.closest('.energy-trace-row')?.ariaLabel === '13:00');
+  const handle = el('.study-body [role=separator]');
+  await handle.press('Home');
+  await checkSplit();
+  await handle.press('End');
+  await checkSplit();
+  await handle.dblclick();
+  await page.getByRole('button', { name: '2D 보기', exact: true }).click();
+  await el('.study-body[data-layout=stacked]').waitFor();
+  await run('energy');
+  await el('.study-output > button').first().click();
+  await page.getByRole('button', { name: '2D 숨기기', exact: true }).click();
+  await el('.study-body[data-layout=split]').waitFor();
+  await el('[data-energy-preset=summer]').click();
+  await ready();
+  await el('.panel-body').evaluate(e => e.scrollTo(0, 0));
+  await shot('summer-ko');
+  await run('energy');
+  report.summer = await el('.energy-summary').innerText();
+  await shot('energy-ko');
+  await el('[data-energy-preset=idle]').click();
+  await el('[data-energy-stale]').waitFor();
+  await ready();
+  await run('energy');
+  report.idle = await el('.energy-summary').innerText();
+  assert.notEqual(report.summer, report.idle);
+  await el('[data-project-save]').click();
+  await page.waitForFunction(() => !window.__aidcApp.getState().dirty);
+  await desktop.close();
+  desktop = undefined;
+  await start();
+  await find('hydraulics');
+  await press('Enter');
+  await el('[data-hydraulics-preview]').waitFor();
+  await checkSplit();
+  assert.equal(await page.evaluate(() => window.__aidcApp.getState().project.cooling.hydraulics.pumpSpeedPct), changed);
+  assert.equal(await page.evaluate(() => window.__aidcApp.getState().project.power.energyStudy.points[0].loadPct), 0);
+  await run('hydraulics');
+  await shot('reopened-ko');
+  assert.deepEqual(report.errors, []);
+  report.passed = true;
+} catch (error) {
+  if (page && !page.isClosed()) await shot('failure').catch(() => {});
+  throw error;
+} finally {
+  await writeFile(resolve(out, 'report.json'), JSON.stringify(report, null, 2));
+  await desktop?.close();
+}

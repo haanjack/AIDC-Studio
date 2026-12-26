@@ -9,6 +9,7 @@ export const SHORTCUTS = define({
   delete: { scope: 'global', keys: ['Delete', 'Backspace'] },
   rotate: { scope: 'global', keys: ['KeyR'] },
   focus: { scope: 'global', keys: ['KeyF'] },
+  quickFind: { scope: 'global', keys: ['Mod+KeyK'] },
   panel: { scope: 'global', keys: ['Mod+Shift+KeyL'] },
   help: { scope: 'global', keys: ['Shift+Slash'] },
   settings: { scope: 'global', keys: ['Mod+Comma'] },
@@ -117,8 +118,8 @@ export function parseShortcuts(raw: string | null): ShortcutOverrides {
       if (SHORTCUTS[id as ShortcutId].scope === 'view3d' && keys.some((key) => key.includes('+'))) continue;
       proposed[id as ShortcutId] = [...new Set(keys)];
     }
-    // Retain a saved binding if it already uses a newly added walkthrough key.
-    for (const id of WALK_LOOK_COMMANDS) {
+    // Retain a saved binding if it already uses a newly added default key.
+    for (const id of [...WALK_LOOK_COMMANDS, 'quickFind'] as const) {
       if (!proposed[id] && shortcutConflict(id, SHORTCUTS[id].keys, proposed)) proposed[id] = [];
     }
     // Never activate a corrupt or conflicting keymap. Validate against the complete map so swaps survive reload.
@@ -166,7 +167,7 @@ export function shortcutBlocked(e: ShortcutEvent): boolean {
 export function matchesShortcut(id: ShortcutId, e: ShortcutEvent): boolean {
   if (shortcutBlocked(e)) return false;
   const target = e.target as { closest?: (selector: string) => unknown } | null;
-  if ((id === 'settings' || id === 'help' || id === 'panel') && target?.closest?.('[data-analysis-window]')) return false;
+  if ((id === 'settings' || id === 'help' || id === 'quickFind' || id === 'panel') && target?.closest?.('[data-analysis-window]')) return false;
   const chord = eventChord(e);
   return !!chord && shortcutKeys(id).includes(chord);
 }

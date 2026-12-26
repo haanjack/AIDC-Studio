@@ -7,7 +7,7 @@ import type {Project,ProjectAnalysis} from '../model/types.ts';
 import {facilityThermalRoutes,linkedThermalPlant} from '../facility/connections.ts';
 import {allocateEnergyWorkloads,energyGpuPools,type EnergyWorkloadInput} from './workloadAllocation.ts';
 import {primaryCircuits} from './primary.ts';
-import {CHW_SETPOINT_TOLERANCE_C,dryChwTemperatureLimit,energySettings} from './settings.ts';
+import {CHW_SETPOINT_TOLERANCE_C,dryChwTemperatureLimit,energyConditionAtHour,energySettings} from './settings.ts';
 import {chillerPlant,dryCoil} from './plant.ts';
 import type {EnergyResult,EnergySettings,EnergySnapshot} from './types.ts';
 export * from './types.ts';export * from './settings.ts';export * from './plant.ts';export * from './primary.ts';
@@ -68,7 +68,7 @@ export type PreparedEnergy=ReturnType<typeof prepareEnergy>;
 
 export function energySnapshot(prepared:PreparedEnergy,hour:number,detail=false){
  const {project,settings:s,network,circuits,primaryFlows}=prepared;
- const point=s.points.filter(p=>p.hour<=hour).at(-1)!,loadPct=point.loadPct,outdoorC=point.outdoorC;
+ const point=energyConditionAtHour(s,hour),loadPct=point.loadPct,outdoorC=point.outdoorC;
  const workload=s.loadSource==='workloads'?allocateEnergyWorkloads(prepared.gpuPools.pools,network.workloads??[],s,hour):null;
  let rackKW=0,liquidITKW=0;
  const transient:Project={...project,cooling:{...project.cooling},equipment:project.equipment.map(e=>{

@@ -9,6 +9,7 @@ export const useSettings = create<{
 }>((set) => ({
   open: false,
   tab: 'general',
-  show: (tab) => set((s) => ({ open: true, tab: tab ?? s.tab })),
+  // Opening app preferences must not resume a project-specific editor.
+  show: (tab) => set((s) => ({ open: true, tab: tab ?? (s.tab === 'project' || s.tab === 'colors' ? 'general' : s.tab) })),
   close: () => set({ open: false }),
 }));

@@ -4,6 +4,7 @@ const halls: Record<string, string> = {
   "halls.tabs.aria": "Data hall workspace",
   'halls.new': 'New hall',
   'halls.newTitle': 'Add a data hall (empty · first hall size · placed beside the last hall)',
+  'halls.manageLabel': 'Manage hall',
   'halls.manage': 'Manage hall (rename · duplicate · delete)',
   'halls.menu.rename': 'Rename…',
   "halls.menu.duplicateEmpty": "Duplicate empty hall",

@@ -148,7 +148,7 @@ export function BarChart({
   return (
     <ChartFrame title={title} legend={<Legend series={series} kind="rect" />} table={renderTable} actions={actions}>
       <div ref={ref} style={{ position: 'relative' }} onMouseLeave={() => setTip(null)}>
-        <svg width={width} height={height} role="img">
+        <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img">
           {ticks.map((t) => {
             const x = labelBand + (t / max) * plotW;
             return (
@@ -305,18 +305,19 @@ export function LineChart({
     <ChartFrame title={title} legend={<Legend series={series} kind="line" />} table={renderTable} actions={actions}>
       <div ref={ref} style={{ position: 'relative' }}>
         <svg
-          width={width} height={height}
+          width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none"
           style={onSeek ? {cursor:'crosshair'} : undefined}
           onClick={onSeek && (e => {
             const rect=e.currentTarget.getBoundingClientRect();
-            const px=e.clientX-rect.left,py=e.clientY-rect.top;
+            const px=(e.clientX-rect.left)*width/(rect.width || width),py=e.clientY-rect.top;
             if(px<pad.l||px>pad.l+plotW||py<pad.t||py>pad.t+plotH||!finiteSeries[0])return;
             const point=nearest(finiteSeries[0],xMin+(px-pad.l)*(xMax-xMin)/plotW);
             if(point)onSeek(point.x);
           })}
           onMouseMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
-            const px = e.clientX - rect.left;
+            // The panel may already have resized before ResizeObserver updates the chart coordinates.
+            const px = (e.clientX - rect.left) * width / (rect.width || width);
             const py = e.clientY - rect.top;
             if (px < pad.l || px > pad.l + plotW || py < pad.t || py > pad.t + plotH) return setHoverPosition(null);
             setHoverPosition({ x: px, y: py });

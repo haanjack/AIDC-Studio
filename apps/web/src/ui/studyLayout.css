@@ -1,0 +1,47 @@
+.study-toolbar {
+  display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+  background: var(--bg-panel); padding-block: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.study-toolbar .section-actions { margin-inline-start: auto; gap: 8px; }
+.study-layout-options { display: flex; }
+.study-layout-options .btn:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.study-layout-options .btn:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.study-layout-options .btn[aria-pressed=true] { color: var(--text-primary); border-color: var(--accent); background: var(--accent-soft); }
+.study-body > div { min-width: 0; }
+.study-inputs > details:first-child { border: 0; margin-top: 0; }
+.study-inputs .field { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.study-inputs .field > div { min-width: 0; }
+.study-inputs .field > :is(.hint, .field-error) { grid-column: 1 / -1; }
+.study-inputs .unit { white-space: nowrap; }
+.study-output { container: energy / inline-size; }
+.study-output .search-field { flex: 1 1 185px; margin: 0; max-width: 360px; }
+.study-output .search-field input { min-width: 0; }
+.study-output h3 { margin-block: 14px; }
+.study-preview dl { display: flex; gap: 24px 44px; flex-wrap: wrap; margin: 16px 0 22px; }
+.study-preview dt { color: var(--text-secondary); font-size: var(--font-label); }
+.study-preview dd { font-weight: 650; font-size: 1.25rem; margin: 4px 0 0; }
+.study-preview .hint { line-height: 1.55; }
+.study-toolbar[data-wide] { position: sticky; z-index: 10; }
+.study-body[data-layout=split] { display: grid; gap: 14px; }
+.study-body[data-layout=split] .splitter:focus-visible::after,
+.study-body[data-layout=split] .splitter:hover::after { background: var(--accent); width: 2px; }
+.study-output > .btn:first-child { margin-block-start: 14px; }
+.energy-trace-head { display: none; }
+@container workspace-settings (min-width: 345px) {
+  .study-inputs :is(.energy-trace-row,.energy-trace-head) {
+    display: grid; grid-template-columns: minmax(60px,.8fr) repeat(2,minmax(0,1.2fr)) 28px;
+    gap: 8px; align-items: center;
+  }
+  .study-inputs .energy-trace-head { color: var(--text-secondary); font-size: var(--font-label); align-items: end; }
+  .study-inputs .energy-trace-row > .field { display: block; grid-column: auto; grid-row: auto; padding: 0; }
+  .study-inputs .energy-trace-row > :is(button,strong) { grid-column: auto; grid-row: auto; }
+  .study-inputs .energy-trace-row label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .study-inputs .energy-trace-row input { min-width: 0; }
+}
+@container workspace-settings (max-width: 650px) {
+  .study-inputs .energy-inputs .fields-3 { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+@container energy (max-width: 840px) {
+  .study-output .hydraulic-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

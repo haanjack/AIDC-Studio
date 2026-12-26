@@ -38,6 +38,8 @@ rounded:
 
 AIDC Studio is a dense engineering workspace. Users need to identify the current project and hall, edit design assumptions, and inspect the resulting layout or calculations. Keep the scope and the consequence of an edit visible close to its controls. Use [the product guide](docs/PRODUCT.md) for role and workflow context.
 
+See the [UI component and layout decisions](docs/designs/ui-components.ko.md) for search, editable studies, table behavior and desktop checks.
+
 ## Colors
 
 [The theme stylesheet](apps/web/src/styles/theme.css) defines the dark and light variants. Use semantic CSS variables for panel surfaces, text, selection, borders, and focus. Use `--action-primary`, `--action-primary-hover`, and `--on-action` for primary actions. Use `--accent-soft` and `--accent-border` for selected controls. Menus and labels that float above a drawing or viewport use `--floating-bg` and the theme’s text and border tokens.

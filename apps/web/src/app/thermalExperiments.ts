@@ -3,7 +3,7 @@ import { captureExperiment, ThermalExperimentSession, type ExperimentKind, type 
 import { randomUuid } from '../app/session.ts';
 import { cachedThermalContextKey, useApp, libraryCache } from '../store/appStore.ts';
 
-const solveInWorker: ExperimentSolve = (inputs, signal, progress) => new Promise((resolve, reject) => {
+export const solveThermalInWorker: ExperimentSolve = (inputs, signal, progress) => new Promise((resolve, reject) => {
   let worker: Worker | null = null;
   const jobId = randomUuid();
   const cleanup = () => { signal.removeEventListener('abort', abort); worker?.terminate(); worker = null; };
@@ -41,7 +41,7 @@ export const useThermalExperiments = create<ExperimentState>((set, get) => ({
     try {
       const session = new ThermalExperimentSession(captureExperiment(state.project, state.thermal.options, libraryCache));
       set({ session, activeKind: null, error: null, revision: get().revision + 1 });
-      void session.execute(solveInWorker, () => {
+      void session.execute(solveThermalInWorker, () => {
         if (get().session === session) set({ revision: get().revision + 1 });
       }).catch(error => { if (get().session === session) set({ error: String(error) }); });
     } catch (error) { set({ error: String(error) }); }

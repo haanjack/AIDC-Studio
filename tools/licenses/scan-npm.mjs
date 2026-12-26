@@ -453,7 +453,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   const texts = new Map();
   for (const r of shipped) {
     const dir = join(ROOT, r.lock_path);
-    let body = r.license_files ? r.license_files.split('|').map((f) => readText(join(dir, f), 100_000).trim()).join('\n\n') : '';
+    let body = r.license_files ? r.license_files.split('|').map((f) => readText(join(dir, f), 100_000).replace(/\r\n/g, '\n').trim()).join('\n\n') : '';
     if (!body && /^MIT$/.test(r.spdx_expression)) body = `${UPSTREAM[r.name]?.copyright ?? '(copyright holder: see repository)'}\n\n${MIT_TEXT}\n\n[standard MIT text supplied by scanner — package ships no LICENSE file]`;
     if (!body) body = `[no license text in package — declared ${r.spdx_expression}; obtain from ${r.repository}]`;
     const h = createHash('sha256').update(body.replace(/\s+/g, ' ')).digest('hex');
@@ -490,7 +490,7 @@ if (args.includes('--notices')) {
   const md = (s) => String(s).replace(/\|/g, '\\|');
   const licenceBody = (r) => {
     const dir = join(ROOT, r.lock_path);
-    let body = r.license_files ? r.license_files.split('|').map((f) => readText(join(dir, f), 100_000).trim()).join('\n\n') : '';
+    let body = r.license_files ? r.license_files.split('|').map((f) => readText(join(dir, f), 100_000).replace(/\r\n/g, '\n').trim()).join('\n\n') : '';
     if (!body && /^MIT$/.test(r.spdx_expression)) body = `${UPSTREAM[r.name]?.copyright ?? '(copyright holder: see repository)'}\n\n${MIT_TEXT}`;
     return body || `[no licence text in the package — declared ${r.spdx_expression}; see ${r.repository}]`;
   };

@@ -1,3 +1,4 @@
+import { autoUpdate, computePosition, flip, hide, offset, shift } from '@floating-ui/dom';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { findTerm } from '@aidc/core';
@@ -75,34 +76,21 @@ function TermPopover({ id, termId, anchor, onEnter, onLeave, onMore }: { id: str
   const { t, locale } = useI18n();
   const other = locale === 'ko' ? 'en' : 'ko';
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number; below: boolean }>({ left: 0, top: 0, below: true });
-
   useLayoutEffect(() => {
-    const place = () => {
-      const a = anchor.getBoundingClientRect();
-      const el = ref.current;
-      const w = el?.offsetWidth ?? 300;
-      const h = el?.offsetHeight ?? 120;
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      let left = a.left;
-      if (left + w + 8 > vw) left = Math.max(8, vw - w - 8);
-      let top = a.bottom + 6;
-      let below = true;
-      if (top + h + 8 > vh && a.top - h - 6 > 8) {
-        top = a.top - h - 6;
-        below = false;
-      }
-      top = Math.max(8, Math.min(top, vh - h - 8));
-      setPos({ left, top, below });
-    };
-    place();
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
-    };
+    const el = ref.current;
+    if (!el) return;
+    let latest = 0;
+    const stop = autoUpdate(anchor, el, () => {
+      const tick = ++latest;
+      void computePosition(anchor, el, {
+        placement: 'bottom-start', strategy: 'fixed',
+        middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 }), hide()],
+      }).then(({ x, y, middlewareData }) => {
+        if (tick !== latest) return;
+        Object.assign(el.style, { left: x + 'px', top: y + 'px', visibility: middlewareData.hide?.referenceHidden ? 'hidden' : 'visible' });
+      });
+    });
+    return () => { latest++; stop(); };
   }, [anchor]);
 
   const portalHost = (typeof document !== 'undefined' && document.querySelector<HTMLElement>('[data-analysis-window][open] [data-analysis-workspace]')) || document.body;
@@ -111,8 +99,8 @@ function TermPopover({ id, termId, anchor, onEnter, onLeave, onMore }: { id: str
       ref={ref}
       id={id}
       role="tooltip"
-      className={`term-pop ${pos.below ? 'below' : 'above'}`}
-      style={{ left: pos.left, top: pos.top }}
+      className="term-pop"
+      style={{ visibility: 'hidden' }}
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
     >

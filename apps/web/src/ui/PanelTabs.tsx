@@ -1,5 +1,5 @@
 import {createContext,useContext,useEffect,useId,useRef,useState,type ReactNode} from 'react';
-const StickyOffset=createContext(0);
+export const StickyOffset=createContext(0);
 /** Small page tabs: linked panels, one tab stop, native focus and arrow-key selection. */
 export function PanelTabs({label,value,options,onChange,children,header,headerClassName}:{label:string;value:string;options:{value:string;label:string}[];onChange:(value:string)=>void;children:ReactNode;header?:ReactNode;headerClassName?:string}) {
  const id=useId(),offset=useContext(StickyOffset),ref=useRef<HTMLDivElement>(null),[height,setHeight]=useState(48);

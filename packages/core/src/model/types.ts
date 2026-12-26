@@ -517,6 +517,26 @@ export interface CduPumpRamp {
   rampSec: number;
 }
 
+export interface PerforatedFloorTile {
+  /** Column and row on the hall's floor tile grid, both zero-based. */
+  column: number;
+  row: number;
+  openFraction: number;
+}
+
+export interface RaisedFloorSupply {
+  placement: 'side' | 'below';
+  /** Downflow outlets on the selected lateral wall(s), at a common hall-local ordinate. */
+  side: 'west' | 'east' | 'both';
+  sideY: number;
+  /** Riser outlet in the structural slab, in hall-local meters. */
+  belowOutlet: Vec2;
+  /** Commissioned total flow through the floor plenum and available sensible coil capacity. */
+  airflowM3s: number;
+  capacityKW: number;
+  tiles: PerforatedFloorTile[];
+}
+
 /** A white-space (상면) area. */
 export interface Hall {
   mixedScalableUnitLayout?: true;
@@ -532,6 +552,7 @@ export interface Hall {
   depth: number; // y
   clearHeight: number; // finished floor (FFL = z 0) to underside of ceiling / structure
   raisedFloorHeight: number; // structural slab top to FFL; the void lies below z 0; 0 = no raised floor
+  raisedFloorSupply?: RaisedFloorSupply;
   ceilingPlenumHeight: number; // 0 = no return plenum
   floorLoadingKgPerM2: number; // allowable distributed load
   tileSize: number; // planning grid (0.6 m typical)

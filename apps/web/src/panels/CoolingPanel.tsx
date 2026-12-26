@@ -4,6 +4,7 @@ import {HydraulicsPanel} from './HydraulicsPanel.tsx';
 // stream E (P5, proposal §6.1): liquid / air standards parameter checks
 import { StandardsChecksView } from '../ui/StandardsChecks.tsx';
 import { ThermalExperiments } from './ThermalExperiments.tsx';
+import { RaisedFloorPanel } from './RaisedFloorPanel.tsx';
 import { useThermalExperiments } from '../app/thermalExperiments.ts';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
@@ -895,6 +896,10 @@ function CfdCompare({ hall, rows, preferred }: { hall: Hall; rows: CoolingTopolo
   const running = st.status === 'running';
   const optLabel = (o: CoolingTopologyOption) => t(`cooling.topo.opt.${o}`);
 
+  if (hall.raisedFloorSupply) return <div className="card" style={{ marginTop: 10 }}>
+    <h3>{t('cooling.floor.title')}</h3>
+    <button type="button" className="btn" data-ro-allow onClick={() => openSimulation('cfd')}>{t('cooling.floor.compare')}</button>
+  </div>;
   if (!rows.length) return null;
   const effectiveAlt = alternatives.includes(alt) ? alt : alternatives[0];
   const base: ThermalOptions = { ...thermalOptions, hallId: hall.id, cellSize: grid, maxSteps: steps };
@@ -1000,6 +1005,7 @@ function CfdSection({ hall }: { hall: Hall }) {
   const openAnalysis3D = useApp((s) => s.openAnalysis3D);
   const setThermalOverlay = useApp((s) => s.setThermalOverlay);
   const [scenarioName, setScenarioName] = useState('');
+  const [floorComparing, setFloorComparing] = useState(false);
   const c = project.cooling;
   const m = thermal.metrics;
   const o = thermal.options;
@@ -1032,7 +1038,7 @@ function CfdSection({ hall }: { hall: Hall }) {
       <div className="card">
         <div className="fields-2" data-ro-allow>
           <div>
-            {aisleDomains.length > 0 && <SelectField label={t('cooling.sections.domain')}
+            {aisleDomains.length > 0 && !hall.raisedFloorSupply && <SelectField label={t('cooling.sections.domain')}
               value={selectedAisle?.value ?? ''}
               options={[{ value: '', label: t('cooling.sections.hall') }, ...aisleDomains]}
               onChange={value => {
@@ -1085,7 +1091,8 @@ function CfdSection({ hall }: { hall: Hall }) {
           {running ? (
             <button className="btn danger" data-cfd-cancel onClick={cancelThermal}><Icon name="stop" size={14} />{t('cooling.cfd.stop')}</button>
           ) : (
-            <button className="btn workflow-primary" data-cfd-run disabled={experimentsRunning} onClick={startThermal}><Icon name="play" size={14} />{t('cooling.cfd.run', { hall: hall.name })}</button>
+            <button className="btn workflow-primary" data-cfd-run disabled={experimentsRunning || floorComparing}
+              onClick={startThermal}><Icon name="play" size={14} />{t('cooling.cfd.run', { hall: hall.name })}</button>
           )}
         </div>
         {thermal.history.length > 2 && (
@@ -1103,6 +1110,7 @@ function CfdSection({ hall }: { hall: Hall }) {
         )}
       </div>
 
+      <RaisedFloorPanel key={hall.id} hall={hall} disabled={running || experimentsRunning} onComparing={setFloorComparing} />
       {!!thermal.result?.warnings?.length && <details data-cfd-notes style={{marginTop:10}}><summary>{t('site.height.notes',{n:thermal.result.warnings.length})}</summary><ul>{thermal.result.warnings.map((note,i)=><li key={i}>{note}</li>)}</ul></details>}
       {thermal.completed?.result.options.hallId === hall.id && <ThermalSections result={thermal.completed.result} range={sectionRange}/>}
       {m && (

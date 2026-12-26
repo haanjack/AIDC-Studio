@@ -288,6 +288,7 @@ export function DataTable<T>({
   columns: Column<T>[]; rows: T[]; rowKey: (r: T) => string; onRowClick?: (r: T, e: React.MouseEvent) => void; selectedKeys?: string[];
   footer?: ReactNode; maxHeight?: number | string; initialSort?: { key: string; dir: 1 | -1 };
 }) {
+  const tableId = useId();
   const [sort, setSort] = useState(initialSort ?? null);
   const columnsRef = useRef(columns);
   columnsRef.current = columns;
@@ -312,11 +313,21 @@ export function DataTable<T>({
           <tr>
             {columns.map((c) => (
               <th
-                key={c.key} className={c.num ? 'num' : ''} style={{ width: c.width, cursor: c.sortValue ? 'pointer' : undefined }}
-                onClick={() => c.sortValue && setSort((s) => (s?.key === c.key ? { key: c.key, dir: (s.dir * -1) as 1 | -1 } : { key: c.key, dir: -1 }))}
+                key={c.key} scope="col" className={c.num ? 'num' : ''} style={{ width: c.width }}
+                aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}
               >
-                {c.header}
-                {sort?.key === c.key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}
+                {!c.sortValue ? c.header : typeof c.header !== 'string' && <span id={tableId + c.key}>{c.header}</span>}
+                {c.sortValue && (
+                  <button type="button" className="table-sort" data-ro-allow
+                    aria-labelledby={typeof c.header !== 'string' ? tableId + c.key : undefined}
+                    onClick={() => setSort(s => ({ key: c.key, dir: s?.key === c.key && s.dir === -1 ? 1 : -1 }))}>
+                    {typeof c.header === 'string' && c.header}
+                    <svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true" fill="currentColor">
+                      {sort?.key !== c.key || sort.dir === 1 ? <path d="M2 6l4-5 4 5z"/> : null}
+                      {sort?.key !== c.key || sort.dir === -1 ? <path d="M2 8l4 5 4-5z"/> : null}
+                    </svg>
+                  </button>
+                )}
               </th>
             ))}
           </tr>

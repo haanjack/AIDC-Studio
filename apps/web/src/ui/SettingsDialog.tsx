@@ -17,17 +17,19 @@ import { GraphicsSettings } from './GraphicsSettings.tsx';
 import { CableColorSettings } from './CableColorSettings.tsx';
 import { useProjectDialog } from './ProjectMenu.tsx';
 
-const TABS: SettingsTab[] = ['general', 'graphics', 'colors', 'project', 'keyboard', 'ai', 'about'];
+const TABS: SettingsTab[] = ['general', 'graphics', 'keyboard', 'ai', 'project', 'colors', 'about'];
 const SCOPES: ShortcutScope[] = ['global', 'home', 'viewport', 'view2d', 'view3d', 'drawings'];
 
 export function SettingsButton() {
   const t = useT();
   const open = useSettings((s) => s.open);
   const overrides = useShortcuts((s) => s.overrides);
-  return <button className={`btn ghost sm ${open ? 'active' : ''}`} data-settings-button
-    aria-label={t('settings.title')} title={`${t('settings.title')} (${shortcutLabel('settings', overrides)})`}
+  const shortcut = shortcutLabel('settings', overrides);
+  return <button type="button" className={`btn preferences-button${open ? ' active' : ''}`} data-settings-button aria-haspopup="dialog"
+    aria-label={t('settings.title')} title={`${t('settings.title')} (${shortcut})`}
     onClick={() => useSettings.getState().show()}>
-    <Icon name="settings" size={15} /><span>{t('settings.title')}</span>
+    <Icon name="settings" size={19} strokeWidth={2} /><span>{t('settings.title')}</span>
+    {overrides.settings?.length !== 0 && <kbd>{shortcut}</kbd>}
   </button>;
 }
 
@@ -47,6 +49,7 @@ function SettingsBody() {
   const close = useSettings((s) => s.close);
   const root = useRef<HTMLDivElement>(null);
   const app = useApp(useShallow((s) => ({
+    hasProject: !s.atHome && !s.projectLoading,
     uiLocale: s.uiLocale,
     setUiLocale: s.setUiLocale,
     theme: s.theme,
@@ -134,7 +137,7 @@ function SettingsBody() {
     };
     document.addEventListener('keydown', onKey, true);
     // The workspace remains mounted for a fast return, but cannot be clicked or focused behind this modal.
-    const background = [...document.querySelectorAll<HTMLElement>('.app > header, .app > .main, .app > aside, .analysis-header, .analysis-body')];
+    const background = [...document.querySelectorAll<HTMLElement>('.app > header, .app > .main, .app > .home, .app > .settings-dock, .app > aside, .analysis-header, .analysis-body')];
     const inert = background.map((el) => el.inert);
     background.forEach((el) => { el.inert = true; });
     return () => {
@@ -162,12 +165,14 @@ function SettingsBody() {
   return <div className="modal-backdrop settings-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
     <div ref={root} className="modal settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" data-settings-dialog data-keyscope="settings">
       <div className="settings-head">
-        <h2 id="settings-title">{t('settings.title')}</h2>
+        <h2 id="settings-title">{t(tab === 'project' || tab === 'colors' ? 'settings.projectTitle' : 'settings.title')}</h2>
         <button className="btn ghost sm" onClick={close} aria-label={t('settings.close')} data-settings-close>✕</button>
       </div>
       <div className="settings-layout">
         <nav className="settings-nav" aria-label={t('settings.sections')}>
-          {TABS.map((value) => <Fragment key={value}>
+          {TABS.map((value) => !app.hasProject && (value === 'project' || value === 'colors') ? null : <Fragment key={value}>
+            {value === 'general' && <span className="settings-group-label">{t('shell.topbar.menuApp')}</span>}
+            {value === 'project' && <span className="settings-group-label">{t('shell.topbar.menuProject')}</span>}
             {value === 'about' && <hr className="settings-nav-divider" />}
             <button className={tab === value ? 'active' : ''} aria-current={tab === value ? 'page' : undefined}
               data-settings-tab={value} onClick={() => selectTab(value)}>{t(`settings.${value}`)}</button>
@@ -216,8 +221,8 @@ function SettingsBody() {
             )}
           </>}
 
+          {(tab === 'project' || tab === 'colors') && <p className="settings-project-name">{app.project.name}</p>}
           {tab === 'project' && <>
-            <p className="settings-project-name">{app.project.name}</p>
             {readOnly && <p className="hint" role="status">{t('settings.readOnly')}</p>}
             <fieldset className="settings-project-fields" disabled={readOnly}>
               <label className="settings-field" data-assistant-region="output-language"><span>{t('settings.outputLanguage')}</span>

@@ -1,6 +1,7 @@
 import { findCatalogItem, footprintRect, frontVector, regionContainsPoint } from '../../core/src/index.ts';
 import type { CatalogItem, EquipmentInstance, Hall, Project, Rect } from '../../core/src/index.ts';
-import type { ThermalGrid, ThermalOptions } from './types.ts';
+import type { RaisedFloorResult, ThermalGrid, ThermalOptions } from './types.ts';
+import { buildRaisedFloorBoundary } from './raisedFloor.ts';
 
 export const RHO_AIR = 1.19; // kg/m³ at ~25 °C
 export const CP_AIR = 1006; // J/(kg·K)
@@ -74,6 +75,8 @@ export interface ThermalCooler {
   supplyAirflowM3s?: number;
   galleryAir?: boolean;
   supply: FaceSet;
+  /** Per-face fractions of the cooler's flow for a distributed floor supply. */
+  supplyFractions?: Float64Array;
   /** plenum cells the return duct draws from (volumetric sinks) */
   sinkCells: Int32Array;
   /** return faces on top of the unit when there is no plenum */
@@ -112,6 +115,7 @@ export interface ThermalCase {
   flagW: Uint8Array;
   racks: ThermalRack[];
   coolers: ThermalCooler[];
+  raisedFloor?: RaisedFloorResult;
   heatSources: ThermalHeatSource[];
   containments: ThermalContainmentZone[];
   /** connected air volume per cell (-1 = solid) */
@@ -159,6 +163,10 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
   const supplyC = options.supplyAirC ?? project.cooling?.supplyAirC ?? 24;
   if (!Number.isFinite(supplyC) || supplyC <= -273.15 + 1) throw new Error('thermal: invalid supplyAirC');
   const plenum = options.includePlenum !== false && hall.ceilingPlenumHeight > 0;
+  const floorConfig = options.raisedFloorPlacement !== 'off' && hall.raisedFloorSupply
+    ? { ...hall.raisedFloorSupply, placement: options.raisedFloorPlacement ?? hall.raisedFloorSupply.placement }
+    : undefined;
+  if (floorConfig && options.region) throw new Error('Raised-floor supply requires the whole hall CFD domain.');
   const reg = clipRegion(options.region, hall);
   // The grid covers the hall (the region asked for): rounded up, never down. Rounded to the nearest cell, a hall of 10.18 m
   // at 0.4 m had a grid of 10.0 m, and a unit standing at x = 10.10 m — inside the hall — fell outside it and was left out.
@@ -175,7 +183,7 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
   }
   const nxny = nx * ny;
   const warnings: string[] = [];
-  if (hall.raisedFloorHeight > 0) warnings.push('Raised-floor void is excluded: the CFD domain starts at finished floor (z = 0); underfloor supply flow is not solved.');
+  if (hall.raisedFloorHeight > 0 && !floorConfig) warnings.push('Raised-floor void is excluded: the CFD domain starts at finished floor (z = 0); underfloor supply flow is not solved.');
   if (Math.abs(nz*h-height)>1e-6) warnings.push(`Vertical grid top ${Number((nz*h).toFixed(6))} m approximates the declared ${Number(height.toFixed(6))} m height at ${h} m cell size.`);
   if (Math.abs(nx*h-reg.w)>1e-6 || Math.abs(ny*h-reg.d)>1e-6) warnings.push(`Grid ${Number((nx * h).toFixed(3))} × ${Number((ny * h).toFixed(3))} m is laid over the declared ${Number(reg.w.toFixed(3))} × ${Number(reg.d.toFixed(3))} m area at ${h} m cell size: its walls are within one cell of the hall's.`);
 
@@ -284,7 +292,7 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
     sidecarBoxes.push({ spec, box });
   }
   // Plenum-fed coolers have a duct above the unit. Gallery recirculators return locally.
-  if (ceilingK > 0 && options.coolerReturn !== 'top') {
+  if (!floorConfig && ceilingK > 0 && options.coolerReturn !== 'top') {
     for (const p of placed) {
       if (!COOLER_CATEGORIES.has(p.item.category) || p.inst.meta?.airReturn === 'room-top') continue;
       if (p.box.k1 < ceilingK - 1) fillSolid({ ...p.box, k0: p.box.k1 + 1, k1: ceilingK - 1 });
@@ -605,6 +613,7 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
       });
       if (!inlet.faces.length || !exhaust.faces.length) warnings.push(`${inst.tag}: inlet or exhaust face is blocked — heat released without airflow`);
     } else if (COOLER_CATEGORIES.has(item.category)) {
+      if (floorConfig) continue;
       if (disabledCoolers.has(inst.id)) { disabledPlaced++; continue; }
       const fa = frontAxis(inst.rotationDeg);
       const nk = box.k1 - box.k0 + 1;
@@ -772,7 +781,7 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
   // No cooler inside the domain (e.g. a region crop): supply through the side boundaries
   // below 2 m and return through the top layer, so heat still has a way out.
   // A real outage must not be silently replaced by unlimited virtual cooling.
-  if (coolers.length === 0 && disabledPlaced === 0 && options.roomCoolers !== 'none') {
+  if (!floorConfig && coolers.length === 0 && disabledPlaced === 0 && options.roomCoolers !== 'none') {
     const faces: number[] = [];
     const cells: number[] = [];
     const signs: number[] = [];
@@ -866,6 +875,11 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
     }
     component[n] = c;
   }
+  const grid = { nx, ny, nz, cellSize: h, origin: { x: ox, y: oy, z: 0 } };
+  const floorBoundary = floorConfig ? buildRaisedFloorBoundary(
+    hall, floorConfig, grid, component, flagW, ceilingK, options.coolerReturn !== 'top', warnings,
+  ) : undefined;
+  if (floorBoundary) coolers.push(...floorBoundary.coolers);
   for (const r of racks) {
     if (r.inlet.cells.length && r.exhaust.cells.length && component[r.inlet.cells[0]] !== component[r.exhaust.cells[0]]) {
       warnings.push(`${r.tag}: inlet and exhaust are in disconnected air volumes`);
@@ -904,7 +918,7 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
   }
 
   return {
-    grid: { nx, ny, nz, cellSize: h, origin: { x: ox, y: oy, z: 0 } },
+    grid,
     options,
     hallId: hall.id,
     clearHeight: hall.clearHeight,
@@ -916,6 +930,7 @@ export function buildThermalCase(project: Project, options: ThermalOptions): The
     flagW,
     racks,
     coolers,
+    raisedFloor: floorBoundary?.result,
     heatSources,
     containments,
     component,

@@ -35,6 +35,15 @@ export function defaultEnergySettings(project:Project):EnergySettings {
   chillerCop:project.cooling.heatRejection==='water-cooled-chiller'?6:3.3,chillerDeratePctPerK:1,chillerCopPenaltyPctPerK:2,minFanPct:30,
   upsEfficiency:.97,distributionLossPct:1,transformerLossPct:1.5,auxiliaryKW:total>0?50*builtHallIds(project).size:0,electricalRoomCop:1/ELECTRICAL_ROOM_COOLING_SHARE};
 }
+// Validated points start at hour zero and hold each value until the next change.
+export function energyConditionAtHour(settings: EnergySettings, hour: number) {
+ const points = settings.points;
+ for (let i = points.length - 1; i > 0; i--) {
+  if (hour >= points[i].hour) return points[i];
+ }
+ return points[0];
+}
+
 export function energySettings(project:Project,input:Partial<EnergySettings>=project.power.energyStudy??{}):EnergySettings {
  const defaults=defaultEnergySettings(project);
  const durationHours=input.durationHours??defaults.durationHours;

@@ -1,11 +1,20 @@
 import { heliosCapacityFixture } from './fixtures/heliosCapacity.ts';
 import {ELECTRICAL_ROOM_COOLING_SHARE} from '../src/engines/context.ts';
 import {describe,expect,it} from 'vitest';
-import {analyzeEnergy,analyzeProject,createGpuExampleProject,createEmptyProject,createNvidiaReferenceProject,findCatalogItem,defaultEnergySettings,energySettings,itPowerAtLoad,prepareEnergy,energySnapshot,runEnergy,energyCsv,primaryCircuit,dryCoil,chillerPlant,DRY_CHW_APPROACH_ISSUE_ID} from '../src/index.ts';
+import {analyzeEnergy,analyzeProject,createGpuExampleProject,createEmptyProject,createNvidiaReferenceProject,findCatalogItem,defaultEnergySettings,energyConditionAtHour,energySettings,itPowerAtLoad,prepareEnergy,energySnapshot,runEnergy,energyCsv,primaryCircuit,dryCoil,chillerPlant,DRY_CHW_APPROACH_ISSUE_ID} from '../src/index.ts';
 const base=heliosCapacityFixture(),project=()=>structuredClone(base);
 const settings=(p=base)=>({...defaultEnergySettings(p),durationHours:1,points:[{hour:0,loadPct:100,outdoorC:20}]});
 const prepare=(p=project(),overrides:Partial<ReturnType<typeof settings>>={})=>prepareEnergy(p,{...settings(p),...overrides},{kwByHall:{[p.halls[0].id]:40},supplyLimitKW:5000});
 describe('coupled electrical and heat balance',()=>{
+ it('uses the same held conditions for preview and solver, including the change hour',()=>{
+  const points=[{hour:0,loadPct:20,outdoorC:12},{hour:7,loadPct:76,outdoorC:29}];
+  const run=prepare(project(),{durationHours:24,points});
+  for(const hour of [0,6,7,23]){
+   const condition=energyConditionAtHour(run.settings,hour);
+   expect(condition).toEqual(points[hour<7?0:1]);
+   expect(energySnapshot(run,hour).sample).toMatchObject({loadPct:condition.loadPct,outdoorC:condition.outdoorC});
+  }
+ });
  it('includes idle draw, load interpolation and equipment load factors without mutating the project',()=>{
   const p=project(),rack=p.equipment.find(e=>findCatalogItem(e.catalogId)?.category==='gpu-rack')!,item=findCatalogItem(rack.catalogId)!;
   expect(itPowerAtLoad(item.id,0)).toBe(item.power!.idleKW);

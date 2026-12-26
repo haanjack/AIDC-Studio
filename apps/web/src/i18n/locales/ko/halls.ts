@@ -4,6 +4,7 @@ const halls: Record<string, string> = {
   "halls.tabs.aria": "작업할 데이터 홀",
   'halls.new': '새 홀',
   'halls.newTitle': '새 데이터 홀 추가 (빈 홀 · 첫 번째 홀 크기 · 마지막 홀 옆에 배치)',
+  'halls.manageLabel': '홀 관리',
   'halls.manage': '홀 관리 (이름 변경 · 복제 · 삭제)',
   'halls.menu.rename': '이름 변경…',
   "halls.menu.duplicateEmpty": "빈 홀으로 복제",

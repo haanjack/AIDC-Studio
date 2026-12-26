@@ -1,0 +1,23 @@
+dialog.quick-find {
+  width: min(600px, 92vw); margin: 12vh auto auto; padding: 0;
+  background: var(--bg-panel); color: var(--text-primary);
+  border: 1px solid var(--border-strong); border-radius: var(--radius);
+}
+.quick-find::backdrop { background: rgb(0 0 0 / 40%); }
+.quick-find-input, .quick-find [cmdk-item] { display: flex; align-items: center; gap: 12px; }
+.quick-find-input { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.quick-find-input input[cmdk-input] {
+  flex: 1; min-width: 0; color: inherit; background: transparent; border: 0;
+  font: inherit; box-shadow: none; outline: 0; padding: 6px 0;
+}
+.quick-find-input input::placeholder { color: var(--text-muted); }
+.quick-find-input:focus-within { border-color: var(--accent); }
+.quick-find [cmdk-list] { max-height: 57vh; padding: 4px 8px 8px; overflow: auto; overscroll-behavior: contain; }
+.quick-find [cmdk-group-heading], .quick-find footer { font-size: 13px; color: var(--text-muted); }
+.quick-find [cmdk-group-heading] { font-weight: 600; padding: 14px 10px 6px; }
+.quick-find [cmdk-item] { padding: 9px 10px; cursor: pointer; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.quick-find [cmdk-item] svg { flex: none; color: var(--text-secondary); }
+.quick-find [cmdk-item] small { margin-left: auto; color: var(--text-secondary); max-width: 48%; }
+.quick-find [cmdk-item][data-selected=true] { background: var(--accent-soft); outline: 1px solid var(--accent); outline-offset: -1px; }
+.quick-find footer { padding: 10px 18px; border-top: 1px solid var(--border); }
+.quick-find [role=status] { margin: 28px 12px; }

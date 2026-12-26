@@ -18,7 +18,7 @@ export const useHallDialog = create<{ dialog: HallDialog | null; open: (d: HallD
   close: () => set({ dialog: null }),
 }));
 
-/** "⋯" menu for one hall: rename · duplicate (empty / with layout) · delete. */
+/** Menu for one hall: rename · duplicate (empty / with layout) · delete. */
 export function HallMenu({ hallId }: { hallId: string }) {
   const t = useT();
   const readOnly = useReadOnly();
@@ -33,7 +33,7 @@ export function HallMenu({ hallId }: { hallId: string }) {
   useEffect(() => {
     if (!open) return;
     (ref.current?.querySelector<HTMLElement>('[role="menuitem"]'))?.focus();
-    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const outside = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); setOpen(false); (ref.current?.querySelector('[data-hall-menu-toggle]') as HTMLElement | null)?.focus(); return; }
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -44,10 +44,16 @@ export function HallMenu({ hallId }: { hallId: string }) {
       (e.key === 'ArrowDown' ? items[(i + 1) % items.length] : items[(i - 1 + items.length) % items.length])?.focus();
     };
     const onResize = () => setOpen(false);
-    document.addEventListener('mousedown', onDown);
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
     document.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', onResize);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize); };
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', onResize);
+    };
   }, [open]);
   const hall = halls.find((h) => h.id === hallId);
   if (!hall) return null;
@@ -66,7 +72,9 @@ export function HallMenu({ hallId }: { hallId: string }) {
         const r = e.currentTarget.getBoundingClientRect();
         setPos({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) });
         setOpen(!open);
-      }}>⋯</button>
+      }}>
+        {t('halls.manageLabel')}<Icon name="chevron" size={14} strokeWidth={2} className="menu-chevron" />
+      </button>
       {open && (
         <div className="hall-menu-pop" role="menu" style={pos ? { position: 'fixed', top: pos.top, right: pos.right } : undefined}>
           <div className="hall-menu-head">{hall.name}</div>

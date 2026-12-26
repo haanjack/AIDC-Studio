@@ -119,6 +119,16 @@ describe('start-up and the start screen', () => {
     vi.useRealTimers();
   });
 
+  it('dismisses the hall menu when keyboard focus moves to another control', () => {
+    const hallId = useApp.getState().project.halls[0].id;
+    const { container, getByRole } = render(<><HallMenu hallId={hallId} /><button>Outside</button></>);
+    const toggle = container.querySelector<HTMLButtonElement>('[data-hall-menu-toggle]')!;
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.focusIn(getByRole('button', { name: 'Outside' }));
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('removes HallMenu capture keydown listener on close and routes stacked modal Escape to the topmost dialog only', () => {
     const hallId = useApp.getState().project.halls[0].id;
     const { container, unmount } = render(<HallMenu hallId={hallId} />);

@@ -13,7 +13,8 @@ import { apiErrorInfo, buildProjectOptions, deleteBlockReason, projectMenuAction
 import { localProjectOptions, readOfflineProject, readProjectDraft, type BrowserProjectSummary } from '../app/projectDrafts.ts';
 import { Section, TextField } from './controls.tsx';
 import { Icon } from './icons.tsx';
-import { useReadOnly } from './Collab.tsx';
+import { CollabMenuItems, useReadOnly } from './Collab.tsx';
+import { useSettings } from '../app/settings.ts';
 import { useModal } from './useModal.ts';
 import { DesignReviewDialog } from './DesignReviewDialog.tsx';
 import { FolderBrowser } from './FolderBrowser.tsx';
@@ -50,7 +51,7 @@ function useTooltip() {
 
 // ─────────── top bar ───────────
 
-/** Top-bar project dropdown: every project by full name, then '<New…>', '[Delete]' and 'Recently deleted…'. */
+/** The selector switches projects. Project actions live at the right end of the toolbar. */
 export function ProjectTopbar() {
   const { t } = useI18n();
   const serverOnline = useApp((s) => s.serverOnline);
@@ -62,7 +63,6 @@ export function ProjectTopbar() {
   const projectId = useApp((s) => s.projectLoading?.id ?? s.project.id);
   const projectName = useApp((s) => s.projectLoading?.name ?? s.project.name);
   const uiLocale = useApp((s) => s.uiLocale);
-  const openDialog = useProjectDialog((s) => s.open);
   const tooltip = useTooltip();
 
   useEffect(() => {
@@ -116,31 +116,72 @@ export function ProjectTopbar() {
   );
 }
 
-/** "⋯" beside the project select (F13): the select is pure navigation, the commands live here —
-    new · delete · recently deleted · storage · open a copy from a file. */
-export function ProjectMenuItems() {
+/** Keep keyboard order identical to the visible order, with destructive commands last. */
+export function ProjectActions({ onReset }: { onReset(): void }) {
   const { t } = useI18n();
-  const serverOnline = useApp((s) => s.serverOnline);
-  const projectAdmin = useApp((s) => s.projectAdmin);
-  const dataDirSettings = useApp((s) => s.dataDirSettings);
-  const trashCount = useApp((s) => s.trash.length);
-  const projectLoading = useApp((s) => s.projectLoading);
-  const atHome = useApp((s) => s.atHome);
-  const projectId = useApp((s) => s.projectLoading?.id ?? s.project.id);
-  const browserProjects = useApp((s) => s.browserProjects);
-  const openDialog = useProjectDialog((s) => s.open);
-  const close = useProjectDialog((s) => s.close);
-  if (atHome) return null;
-  return (
-    <>
-      {serverOnline && projectAdmin && !projectLoading && <button className="btn ghost sm" data-menu-new onClick={() => { close(); openDialog({ kind: 'new' }); }}><Icon name="plus" size={14} />{t('project.menu.new')}</button>}
-      {serverOnline && projectAdmin && !projectLoading && <button className="btn ghost sm" data-menu-save-as onClick={() => { close(); openDialog({ kind: 'saveAs' }); }}><Icon name="saveAs" size={14} />{t('project.menu.saveAs')}</button>}
-      {serverOnline && projectAdmin && !projectLoading && <button className="btn ghost sm danger panel-danger-row" data-menu-delete disabled={browserProjects.some((p) => p.id === projectId)} title={browserProjects.some((p) => p.id === projectId) ? t('project.browserCopy') : t('project.option.deleteTitle')} onClick={() => { close(); openDialog({ kind: 'delete' }); }}>{t('project.menu.delete')}</button>}
-      {serverOnline && projectAdmin && trashCount > 0 && <button className="btn ghost sm" data-menu-trash onClick={() => { close(); void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}>{t('project.option.trash', { n: trashCount })}</button>}
-      {serverOnline && dataDirSettings && <button className="btn ghost sm" data-menu-storage onClick={() => { close(); openDialog({ kind: 'storage' }); }}>{t('project.option.storage')}</button>}
-      <button className="btn ghost sm" data-menu-browser onClick={() => { close(); openDialog({ kind: 'browser' }); }}>{t('project.browser.title')}</button>
-    </>
-  );
+  const readOnly = useReadOnly();
+  const serverOnline = useApp(s => s.serverOnline);
+  const canManage = useApp(s => s.serverOnline && s.projectAdmin);
+  const storage = useApp(s => s.dataDirSettings);
+  const trashCount = useApp(s => s.trash.length);
+  const loading = useApp(s => !!s.projectLoading);
+  const browserCopy = useApp(s => s.browserProjects.some(p => p.id === s.project.id));
+  const openDialog = useProjectDialog(s => s.open);
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: Event) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape, true);
+    };
+  }, [open]);
+
+  return <div className="project-actions" ref={root}>
+    <button type="button" className="btn topbar-more" ref={trigger} onClick={() => setOpen(!open)}
+      aria-expanded={open} aria-controls="project-actions" title={t('shell.topbar.menuHint')}>
+      <Icon name="menu" size={18} strokeWidth={2} />
+      <span>{t('settings.projectTitle')}</span>
+      <Icon name="chevron" size={14} strokeWidth={2} className="menu-chevron" />
+    </button>
+    <div id="project-actions" className="topbar-secondary" hidden={!open}
+      onClick={event => {
+        if ((event.target as Element).closest('button')) {
+          setOpen(false);
+          trigger.current?.focus();
+        }
+      }}>
+      <button type="button" className="btn ghost" data-menu-project-settings disabled={loading} aria-haspopup="dialog"
+        onClick={() => useSettings.getState().show('project')}><Icon name="drawings" />{t('settings.project')}</button>
+      <button type="button" className="btn ghost" data-menu-colors disabled={loading} aria-haspopup="dialog"
+        onClick={() => useSettings.getState().show('colors')}><Icon name="layers" />{t('settings.colors')}</button>
+      <hr />
+      {canManage && <button className="btn ghost" data-menu-new onClick={() => openDialog({ kind: 'new' })}><Icon name="plus" />{t('project.menu.new')}</button>}
+      {canManage && !loading && <button className="btn ghost" data-menu-save-as onClick={() => openDialog({ kind: 'saveAs' })}><Icon name="saveAs" />{t('project.menu.saveAs')}</button>}
+      {serverOnline && storage && <button className="btn ghost" data-menu-storage onClick={() => openDialog({ kind: 'storage' })}>{t('project.option.storage')}</button>}
+      <button className="btn ghost" data-menu-browser onClick={() => openDialog({ kind: 'browser' })}>{t('project.browser.title')}</button>
+      {canManage && trashCount > 0 && <button className="btn ghost" data-menu-trash onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}>{t('project.option.trash', { n: trashCount })}</button>}
+      <span className="panel-label">{t('shell.topbar.menuCollab')}</span>
+      <CollabMenuItems />
+      <hr />
+      <button className="btn ghost danger" data-menu-reset title={t('shell.topbar.reset')} disabled={readOnly || loading} onClick={onReset}><Icon name="refresh" />{t('shell.topbar.resetLabel')}</button>
+      {canManage && !loading && <button className="btn ghost danger" data-menu-delete disabled={browserCopy} title={browserCopy ? t('project.browserCopy') : t('project.option.deleteTitle')} onClick={() => openDialog({ kind: 'delete' })}><Icon name="trash" />{t('project.menu.delete')}</button>}
+    </div>
+  </div>;
 }
 
 // ─────────── dialogs ───────────

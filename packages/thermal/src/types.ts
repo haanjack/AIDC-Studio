@@ -1,4 +1,4 @@
-import type { Rect } from '../../core/src/index.ts';
+import type { RaisedFloorSupply, Rect } from '../../core/src/index.ts';
 
 /**
  * In-row cooler boundary condition (T4, r2-platform.md §2.3 C): a cabinet inside the row line that takes air from
@@ -82,6 +82,8 @@ export interface ThermalOptions {
   coolerAirflowRatio?: number;
   /** CRAH return path: ducted to the ceiling plenum (default when a plenum exists) or through the unit top in the room */
   coolerReturn?: 'plenum' | 'top';
+  /** Use the hall's selected underfloor layout unless a comparison explicitly selects another. */
+  raisedFloorPlacement?: RaisedFloorSupply['placement'] | 'off';
   /** extra open areas in the suspended ceiling (return grilles, open ceiling zones) as hall-local plan rectangles */
   ceilingOpenings?: Rect[];
   // ── v2 2차 (T4) cooling-topology boundary conditions ──
@@ -159,6 +161,12 @@ export interface ThermalMetrics {
   doorRemovedKW?: number;
   /** T4: mean air temperature inside the hot-aisle containment zones (floor to containment height), °C */
   hotAisleAvgC?: number;
+  raisedFloor?: RaisedFloorResult;
+}
+
+export interface RaisedFloorResult {
+  placement: RaisedFloorSupply['placement'];
+  tiles: { column: number; row: number; airflowM3s: number; pressurePa: number; blocked: boolean }[];
 }
 
 export interface ThermalResult {

@@ -326,14 +326,18 @@ export class ThermalSolver {
 
   // ─────────────────────────── devices ───────────────────────────
 
-  private setFaces(fs: FaceSet, velocity: number, temperature: number) {
+  private setFaces(fs: FaceSet, velocity: number, temperature: number, fractions?: Float64Array) {
     const vel = fs.axis === 0 ? this.u : fs.axis === 1 ? this.v : this.w;
     const bc = fs.axis === 0 ? this.bcU : fs.axis === 1 ? this.bcV : this.bcW;
     const faces = fs.faces;
+    let maxSpeed = 0;
     for (let n = 0; n < faces.length; n++) {
-      vel[faces[n]] = velocity;
+      const speed = fractions ? velocity * fractions[n] : velocity;
+      vel[faces[n]] = speed;
       bc[faces[n]] = temperature;
+      maxSpeed = Math.max(maxSpeed, Math.abs(speed));
     }
+    return maxSpeed;
   }
 
   private updateDevices(first: boolean): number {
@@ -454,8 +458,8 @@ export class ThermalSolver {
       const tSup = first ? tSupTarget : this.coolTsup[k] + 0.3 * (tSupTarget - this.coolTsup[k]);
       this.coolTsup[k] = tSup;
       if (co.supply.faces.length && q > 0) {
-        const s = q / (co.supply.faces.length * A);
-        this.setFaces(co.supply, s * co.supply.sign, tSup);
+        const area = A * (co.supplyFractions ? 1 : co.supply.faces.length);
+        const s = this.setFaces(co.supply, q / area * co.supply.sign, tSup, co.supplyFractions);
         if (s > maxSpeed) maxSpeed = s;
       }
       if (co.sinkCells.length && q > 0) {
@@ -1136,6 +1140,7 @@ export class ThermalSolver {
       balanceError: airHeat > 0 ? (airHeat - removed) / airHeat : 0,
       hotspots: this.hotspotCache,
       doorRemovedKW: doorRemoved,
+      ...(c.raisedFloor ? { raisedFloor: c.raisedFloor } : {}),
       ...(this.hotCells.length ? { hotAisleAvgC: hotSum / this.hotCells.length } : {}),
     };
   }

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import webPkg from '../package.json';
-import { SettingsDialog } from '../src/ui/SettingsDialog.tsx';
+import { SettingsButton, SettingsDialog } from '../src/ui/SettingsDialog.tsx';
 import { useSettings } from '../src/app/settings.ts';
 import { SHORTCUT_STORAGE_KEY, shortcutKeys, useShortcuts } from '../src/app/shortcuts.ts';
 import { useApp } from '../src/store/appStore.ts';
@@ -18,6 +18,18 @@ beforeEach(() => {
   useSettings.setState({ open: true, tab: 'keyboard' });
   useGraphics.setState({ options: { ...GRAPHICS_PRESETS.balanced } });
   viewerStatus.active = false;
+});
+
+describe('preference and project entry points', () => {
+  it.each(['project', 'colors'] as const)('opens app preferences after closing the %s editor', (tab) => {
+    useSettings.getState().show(tab);
+    const { getByRole, container } = render(<><SettingsButton /><SettingsDialog /></>);
+    expect(getByRole('dialog', { name: 'Project settings' })).toBeTruthy();
+    fireEvent.click(getByRole('button', { name: 'Close settings' }));
+    fireEvent.click(getByRole('button', { name: 'Preferences' }));
+    expect(getByRole('dialog', { name: 'Preferences' })).toBeTruthy();
+    expect(container.querySelector('[data-settings-content="general"]')).not.toBeNull();
+  });
 });
 
 describe('3D graphics preferences', () => {

@@ -1,0 +1,24 @@
+.raised-floor { margin-top: 12px; }
+.raised-floor summary { cursor: pointer; font-weight: 650; }
+.raised-floor h3, .raised-floor h4 { margin: 0 0 8px; }
+.raised-floor h4 { margin-top: 14px; }
+.raised-floor .fields-2 { gap: 4px 12px; }
+.raised-floor-plan {
+  display: block;
+  margin: 10px 0 14px;
+  width: 100%;
+  height: clamp(155px, 25vw, 260px);
+  border-radius: 6px;
+  cursor: crosshair;
+  background: var(--bg-page);
+}
+.raised-floor-plan .floor-outline { stroke: var(--text-muted); }
+.raised-floor-plan .floor-equipment { fill: #667684; opacity: .55; }
+.raised-floor-plan .floor-tile { fill: #44bcbf; stroke: #44bcbf; stroke-width: .5; }
+.raised-floor-plan .floor-tile.blocked { fill: #d98360; stroke: #d98360; }
+.raised-floor-plan .floor-tile.selected { stroke: #edd178; stroke-width: 2.5; }
+.raised-floor-plan .floor-feed { fill: #f2b85e; stroke: #f2b85e; stroke-width: 3; }
+.raised-floor-selection { align-items: center; }
+.raised-floor-results { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.raised-floor-results > div { border-left: 2px solid #44bcbf; padding-left: 9px; }
+.raised-floor-results p { margin: 3px 0; }
