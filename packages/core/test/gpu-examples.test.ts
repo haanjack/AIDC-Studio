@@ -13,7 +13,7 @@ describe('GPU reference examples', () => {
       const loaded = JSON.parse(JSON.stringify(project));
       const analysis = analyzeProject(loaded);
       expect(analysis.summary.gpus).toBe(count);
-      expect(analysis.issues.filter((issue) => issue.severity === 'error')).toEqual([]);
+      expect(analysis.issues.filter((issue) => issue.severity === 'error' || issue.severity === 'warning')).toEqual([]);
       expect(analysis.network.unconnectedLinks).toBe(0);
       expect(analysis.network.fabrics.every(fabric=>fabric.feasible!==false)).toBe(true);
       expect(project.notes[0].body).toContain('https://');
@@ -22,6 +22,9 @@ describe('GPU reference examples', () => {
       expect(workload).toMatchObject({ presetId: 'deepseek-r1', kind: 'llm-inference' });
       expect(workload.model!.seqLen).toBeGreaterThanOrEqual(workload.inference!.inputTokens + workload.inference!.outputTokens);
       expect(analysis.workloads[0].servedRequestsPerSec).toBe(workload.inference!.requestsPerSec);
+      if (id === 'hgx-h100-air-4x' || id === 'dgx-h100-superpod') {
+        expect(workload.inference!.parallelism).toMatchObject({ tp: 8, pp: 2, ep: 8 });
+      }
       const options = layoutOptionsFromProject(loaded, loaded.halls[0], { templateId: loaded.halls[0].layoutPolicy.templateId });
       const rackGpus = findCatalogItem(options.template.gpuRackCatalogId)!.compute!.gpus;
       expect(options.pods * podSizing(options.template).racks * rackGpus).toBe(count);

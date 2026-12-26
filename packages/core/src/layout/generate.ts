@@ -135,6 +135,10 @@ export interface HallLayoutOptions {
   corridors?: LayoutPolicy['corridors'];
   /** perimeter walls that host CRAHs (default W + E; N / S are added automatically when needed) */
   crahWalls?: Wall[];
+  /** In a resizable hall, make an opposing service bank for a lone rack. */
+  pairSingleRack?: boolean;
+  /** Keep a perimeter wall available for electrical rooms when sizing automatically. */
+  reserveElectricalWall?: boolean;
   /** 'perimeter' (default) places units on the walls; 'per-pod' / 'in-row' append units to the pod rows (no thermal model); 'gallery-fan-wall' = perimeter on N/S */
   crahStrategy?: LayoutPolicy['crahStrategy'];
   fabrics?: FabricOptions;
@@ -620,6 +624,24 @@ function rowSlots(s: PodSizing, rowIndex: number, extras: { spineRacks: number; 
   return slots;
 }
 
+function sharedSlot(rack: PlannedRack): Slot {
+  return { kind: 'svc', w: rack.item.dims.w, item: rack.item, prefix: `SHARED-${rack.prefix}` };
+}
+
+// Face the shared racks across from the compute rack and its leafs. Keep
+// network equipment in its original bank and clear of the leading CDUs.
+function singleRackPair(s: PodSizing, spines: number, services: PlannedRack[]) {
+  const a = rowSlots(s, 0, { spineRacks: spines, crahs: 0, crahMode: 'none' });
+  const b = services.map(sharedSlot);
+  const width = (slots: Slot[]) => slots.reduce((sum, slot) => sum + slot.w, 0);
+  const first = a.findIndex(slot => slot.kind !== 'cdu' && slot.item);
+  const offset = width(a.slice(0, first));
+  return {
+    banks: [a, b], offset, depth: Math.max(...b.map(slot => slot.item!.dims.d)),
+    width: Math.max(width(a), offset + width(b)), overlap: Math.min(width(a) - offset, width(b)),
+  };
+}
+
 interface BlockRow {
   y: number;
   rot: EquipmentInstance['rotationDeg'];
@@ -688,6 +710,7 @@ export function resolveCoolingPlacementOptions(opts: HallLayoutOptions): HallLay
     hall,
     template: { ...opts.template, cdusPerPod: gallery ? 0 : perPod, cdusExact: gallery || perPod !== 'auto', cduPlacement: gallery ? opts.template.cduPlacement : cp.cduPlacement === 'ends-center' ? 'ends+center' : 'row-ends', cduRedundancy: redundancy },
     crahs: cp.crahCount,
+    reserveElectricalWall: opts.reserveElectricalWall && !cp.crahWalls?.length,
     crahStrategy: cp.crahStrategy,
     crahWalls,
     crahRedundancy: cp.crahRedundancy ?? opts.crahRedundancy,
@@ -715,17 +738,19 @@ function generateX(opts: HallLayoutOptions): HallLayout {
   // gallery fan walls and perimeter CRAHs sit on the row-end walls (W/E in the x frame): airflow parallel to the rows (TIA-942-B Annex C, r2-layout.md §2.1)
   const requested: Wall[] = [...(opts.crahWalls ?? ['W', 'E'])];
   let walls: Wall[] = requested.length ? requested : ['W', 'E'];
+  const podRowCount = Math.max(0, Math.floor(opts.pods)) * s.rowsPerPod;
+  const reserveWall = opts.reserveElectricalWall && strategy === 'perimeter' && podRowCount > 0;
   let result = build(opts, s, crah, walls, 0);
   for (let i = 0; i < 2 && result.crah.placed < result.crah.required && strategy !== 'per-pod' && strategy !== 'in-row'; i++) {
     const next: Wall | undefined = (['N', 'S', 'W', 'E'] as Wall[]).find((w) => !walls.includes(w));
-    if (!next) break;
+    if (!next || (reserveWall && walls.length >= 3)) break;
     walls = [...walls, next];
     result = build(opts, s, crah, walls, 0);
   }
-  // perimeter exhausted on all four walls: put the remaining units at the pod row ends (per-pod fallback) rather than dropping them
-  const podRowCount = Math.max(0, Math.floor(opts.pods)) * s.rowsPerPod;
+  // Distribute only the overflow across row ends. A partial last set of
+  // rows must not turn one missing unit into one extra unit on every row.
   if (result.crah.placed < result.crah.required && (strategy === 'perimeter' || strategy === 'gallery-fan-wall') && podRowCount > 0) {
-    const extra = Math.ceil((result.crah.required - result.crah.placed) / podRowCount);
+    const extra = result.crah.required - result.crah.placed;
     const withRowEnd = build(opts, s, crah, walls, extra);
     if (withRowEnd.crah.placed > result.crah.placed) {
       result = withRowEnd;
@@ -733,8 +758,8 @@ function generateX(opts: HallLayoutOptions): HallLayout {
         id: `layout-crah-row-end-${hall.id}`,
         severity: 'info',
         domain: 'layout',
-        message: `${hall.name}: 둘레 벽(${walls.join('/')})에 CRAH를 다 둘 수 없어 열 끝에 열당 ${extra}대를 추가 배치했습니다 (열 길이 +${(extra * crah.dims.w).toFixed(2)} m).`,
-        messageEn: `${hall.name}: the perimeter walls (${walls.join('/')}) cannot hold every CRAH, so ${extra} unit(s) per row were added at the row ends (row length +${(extra * crah.dims.w).toFixed(2)} m).`,
+        message: `${hall.name}: 둘레 벽(${walls.join('/')})에 CRAH를 다 둘 수 없어 열 끝에 총 ${extra}대를 분산 배치했습니다.`,
+        messageEn: `${hall.name}: the perimeter walls (${walls.join('/')}) cannot hold every CRAH, so ${extra} additional unit(s) were distributed across row ends.`,
         suggestion: '홀 폭·깊이를 늘리면 열 끝 유닛 없이 둘레 벽에 모두 배치됩니다.',
         suggestionEn: 'Enlarge the hall width / depth to place every unit on the perimeter walls without row-end units.',
         refs: [hall.id],
@@ -851,18 +876,6 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
   const reservations: LayoutReservation[] = [];
   const start = opts.podIndexStart ?? 1;
   const nPods = Math.max(0, Math.floor(opts.pods));
-  if (s.rowsPerPod === 1 && t.containment !== 'none' && Math.ceil(Math.floor(opts.pods)/Math.max(1,opts.columns??1)) < 2) {
-    issues.push({
-      id: `layout-containment-single-row-${hall.id}`,
-      severity: 'warning',
-      domain: 'layout',
-      message: `${hall.name}: 단일 열 구성에는 ${t.containment} 컨테인먼트를 만들 맞은편 열이 없어 enclosure를 생성하지 않았습니다.`,
-      messageEn: `${hall.name}: no ${t.containment} enclosure was generated because a single-row unit has no opposing rack row.`,
-      suggestion: '맞은편 열이 생기도록 팟을 배치하거나 2열 구성을 선택하세요. 맞은편 열이 없으면 컨테인먼트를 없음으로 설정하세요.',
-      suggestionEn: 'Arrange an opposing row from another pod or choose a two-row unit. Without an opposing row, set containment to none.',
-      refs: [hall.id],
-    });
-  }
   const C = Math.max(1, Math.floor(opts.columns ?? 1));
   const R = Math.ceil(nPods / C);
   const netRack = s.netRack;
@@ -936,14 +949,6 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
   const crahZone = crah.dims.d + crah.clearance.front + 1.5;
   const xZone = perimeter && walls.some((w) => w === 'W' || w === 'E') ? crahZone : corridors.egressM;
   const yZone = perimeter && walls.some((w) => w === 'N' || w === 'S') ? crahZone : 0;
-  // fix v2 2차 (QA): a hall wider than the layout used to pin the pod area to the W wall, so E-wall units stood tens of metres from the
-  // racks — centre the pod area along the row axis (the slack is split between both row-end zones; required size unchanged)
-  const areaW0 = C * (s.rowLength + (placement === 'distributed' && nPods * s.rowsPerPod > 0 && (plan.networkCore.length + ihc) > 0 ? Math.ceil(Math.ceil((plan.networkCore.length + ihc) / nPods) / s.rowsPerPod) * netRack.dims.w : 0) + (!perimeter && nPods * s.rowsPerPod > 0 ? Math.ceil(crahCount / (nPods * s.rowsPerPod)) : rowEndCrahs) * crah.dims.w) + (C - 1) * corridors.transportM;
-  const inlineProbeWidth=zoneMode==='row-ends' && nPods*s.rowsPerPod>0 ? Math.ceil(plan.services.length/(nPods*s.rowsPerPod))*Math.max(0,...plan.services.map(r=>r.item.dims.w),netRack.dims.w) : 0;
-  const needW0 = inlineProbeWidth*C + marginM + xZone + (gw === 'W' ? gd : 0) + areaW0 + xZone + marginM + (gw === 'E' ? gd : 0);
-  const centreX = !opts.probe && hall.width > needW0 + 1e-6 ? round6((hall.width - needW0) / 2) : 0;
-  const x0 = marginM + xZone + (gw === 'W' ? gd : 0) + centreX;
-
   const y0 = marginM + Math.max(yZone, t.outerAisleM) + (gw === 'S' ? gd : 0);
 
   // inter-hall core racks (cluster scope, DECISIONS-v2-2 F2) travel with the hall's network core
@@ -972,10 +977,35 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
     }
   }
   const inlineWidth=Math.max(0,...inlineServices.map(list=>list.reduce((sum,r)=>sum+r.item.dims.w,0)));
-  const crahPerRow = !perimeter && podRows > 0 ? Math.ceil(crahCount / podRows) : rowEndCrahs;
-  const rowLengthEff = s.rowLength + spinePerRow * netRack.dims.w + inlineWidth + crahPerRow * crah.dims.w;
+  const crahPerRow = !perimeter && podRows > 0 ? Math.ceil(crahCount / podRows) : 0;
+  // Perimeter overflow belongs at the outside of the grid. Reserving a
+  // CRAH-width extension on every pod would spread racks across each cross
+  // aisle and increase the reach required of otherwise identical links.
+  const physicalRows = R * s.rowsPerPod;
+  const extension = rowEndCrahs ? Math.ceil(rowEndCrahs / physicalRows) * crah.dims.w : 0;
+  const pair = opts.pairSingleRack && C === 1 && podRows === 1 && s.racks === 1 && t.containment !== 'none'
+    && zoneMode === 'row-ends' && !crahPerRow && !rowEndCrahs && !gallery && plan.services.length
+    ? singleRackPair(s, spinePerRow, plan.services) : undefined;
+  const podDepth = pair ? s.gpu.dims.d + t.innerAisleM + pair.depth : s.podDepth;
+  if (!pair && s.rowsPerPod === 1 && t.containment !== 'none' && R < 2) {
+    issues.push({
+      id: `layout-containment-single-row-${hall.id}`,
+      severity: 'warning',
+      domain: 'layout',
+      message: `${hall.name}: 단일 열 구성에는 ${t.containment} 컨테인먼트를 만들 맞은편 열이 없어 enclosure를 생성하지 않았습니다.`,
+      messageEn: `${hall.name}: no ${t.containment} enclosure was generated because a single-row unit has no opposing rack row.`,
+      suggestion: '맞은편 열이 생기도록 팟을 배치하거나 2열 구성을 선택하세요. 맞은편 열이 없으면 컨테인먼트를 없음으로 설정하세요.',
+      suggestionEn: 'Arrange an opposing row from another pod or choose a two-row unit. Without an opposing row, set containment to none.',
+      refs: [hall.id],
+    });
+  }
+  const rowLengthEff = pair?.width ?? s.rowLength + spinePerRow * netRack.dims.w + inlineWidth + crahPerRow * crah.dims.w;
   const colPitch = rowLengthEff + corridors.transportM;
   const areaW = C * rowLengthEff + (C - 1) * corridors.transportM;
+  // Centre the actual occupied width, including the widest shared-service bank.
+  const needW0 = 2 * (marginM + xZone) + areaW + extension + (gw === 'W' || gw === 'E' ? gd : 0);
+  const centreX = !opts.probe && hall.width > needW0 + 1e-6 ? round6((hall.width - needW0) / 2) : 0;
+  const x0 = marginM + xZone + (gw === 'W' ? gd : 0) + centreX;
   const hacOut = t.containment !== 'cold-aisle';
 
   // ── band geometry (r2-layout.md §1.4): full grid width, rows break at the grid's cross aisles, even row count ──
@@ -1008,7 +1038,7 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
     });
   }
   const suStride = svcHome === 'su' ? 2 * suD + t.innerAisleM + t.outerAisleM : 0;
-  const podPitch = s.podDepth + t.outerAisleM + suStride;
+  const podPitch = podDepth + t.outerAisleM + suStride;
 
   // ── Y stacking order ──
   let y = y0;
@@ -1188,25 +1218,31 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
     const py = y;
     const singleFacingMinus = (row + facing.parity) % 2 === 0; // single-row pods alternate: rear-to-rear (hot) / front-to-front (cold) aisles
     const rowDefs: { key: 'A' | 'B'; y: number; rot: EquipmentInstance['rotationDeg'] }[] =
-      s.rowsPerPod === 2
+      s.rowsPerPod === 2 || pair
         ? [
             { key: 'A', y: py + s.gpu.dims.d / 2, rot: hacOut ? 180 : 0 },
-            { key: 'B', y: py + s.gpu.dims.d + t.innerAisleM + s.gpu.dims.d / 2, rot: hacOut ? 0 : 180 },
+            { key: 'B', y: py + s.gpu.dims.d + t.innerAisleM + (pair?.depth ?? s.gpu.dims.d) / 2, rot: hacOut ? 0 : 180 },
           ]
         : [{ key: 'A', y: py + s.gpu.dims.d / 2, rot: singleFacingMinus ? 180 : 0 }];
+    const outerEnd = col === C - 1 || p === nPods - 1;
     rowDefs.forEach((rd, ri) => {
       const rowId = `${podId}-${rd.key.toLowerCase()}`;
       const spinesHere = distributed ? spinesOfRow(p, ri) : 0;
-      const slots = rowSlots(s, ri, { spineRacks: spinesHere, crahs: crahPerRow, crahItem: crah, crahMode: perimeter ? (crahPerRow > 0 ? 'row-end' : 'none') : strategy === 'in-row' ? 'row-center' : 'row-end' });
-      const shared=inlineServices[p*s.rowsPerPod+ri]??[];
+      const rowIndex = p * s.rowsPerPod + ri;
+      const i = row * s.rowsPerPod + ri;
+      const crahsHere = perimeter && outerEnd
+        ? Math.floor((i + 1) * rowEndCrahs / physicalRows) - Math.floor(i * rowEndCrahs / physicalRows)
+        : crahPerRow;
+      const slots = pair?.banks[ri] ?? rowSlots(s, ri, { spineRacks: spinesHere, crahs: crahsHere, crahItem: crah, crahMode: strategy === 'in-row' ? 'row-center' : 'row-end' });
+      const shared = pair ? [] : inlineServices[rowIndex] ?? [];
       const insertion=slots.findIndex(slot=>slot.kind==='crah');
-      slots.splice(insertion<0?slots.length:insertion,0,...shared.map(pr=>({kind:'svc' as const,w:pr.item.dims.w,item:pr.item,prefix:`SHARED-${pr.prefix}`})));
+      slots.splice(insertion<0?slots.length:insertion,0,...shared.map(sharedSlot));
       // In a two-bank hall, keep the central cross aisle straight when one row
       // has fewer network or service racks. Preserve the template's internal
       // spacing and the clearance offsets of staggered CDU installations.
       const alignToAisle = C === 2 && !s.cduStagger;
       const usedSlots = alignToAisle ? trimCrossAisleSlots(slots, col === 0) : slots;
-      const rowStart = alignToAisle && col === 0
+      const rowStart = pair && ri === 1 ? px + pair.offset : alignToAisle && col === 0
         ? px + Math.max(0, rowLengthEff - usedSlots.reduce((width, slot) => width + slot.w, 0))
         : px;
       let x = rowStart;
@@ -1238,17 +1274,17 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
         }
         x += sl.w;
       }
-      rows.push({ id: rowId, hallId: hall.id, podId, kind: 'compute', axis: 'x', a0: round6(rowStart), a1: round6(x), center: round6(rd.y), frontSign: rd.rot === 0 ? 1 : -1, memberIds });
+      rows.push({ id: rowId, hallId: hall.id, podId, kind: pair && ri === 1 ? 'services' : 'compute', axis: 'x', a0: round6(rowStart), a1: round6(x), center: round6(rd.y), frontSign: rd.rot === 0 ? 1 : -1, memberIds });
     });
-    const podRect: Rect = { x: px, y: py, w: rowLengthEff, d: s.podDepth };
+    const podRect: Rect = { x: px, y: py, w: rowLengthEff + (outerEnd ? extension : 0), d: podDepth };
     podRects.push(podRect);
     pods.push({ id: podId, name: podName, hallId: hall.id, rect: podRect, waveId, kind: 'compute' });
-    if (t.containment !== 'none' && s.rowsPerPod === 2) {
+    if (t.containment !== 'none' && (s.rowsPerPod === 2 || pair)) {
       containments.push({
         id: `cont-${podId}`,
         hallId: hall.id,
         kind: t.containment,
-        rect: { x: px, y: py + s.gpu.dims.d, w: rowLengthEff, d: t.innerAisleM },
+        rect: { x: px + (pair?.offset ?? 0), y: py + s.gpu.dims.d, w: pair?.overlap ?? rowLengthEff, d: t.innerAisleM },
         height: s.gpu.dims.h,
         roof: true,
         endDoors: true,
@@ -1259,13 +1295,13 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
     if (svcHome === 'su') placeSupport(p, podNo, podName, waveId, px, py + s.podDepth + t.outerAisleM);
     // the next pod row starts after the last column of this row (single-row pods: hot aisle after a rear-facing row)
     if (col === C - 1 || p === nPods - 1) {
-      facing.trailing = s.rowsPerPod === 1 ? (singleFacingMinus ? (hacOut?t.innerAisleM:t.outerAisleM) : (hacOut?t.outerAisleM:t.innerAisleM)) : t.outerAisleM;
+      facing.trailing = !pair && s.rowsPerPod === 1 ? (singleFacingMinus ? (hacOut?t.innerAisleM:t.outerAisleM) : (hacOut?t.outerAisleM:t.innerAisleM)) : t.outerAisleM;
       const occupiedSupport=suSvc.slice(row*C,p+1).some(list=>list.length>=2);
-      y += s.podDepth + facing.trailing + (occupiedSupport?suStride:0);
+      y += podDepth + facing.trailing + (occupiedSupport?suStride:0);
     }
   }
   // Logical network pods may each contain one row. Opposing physical rows still share an aisle.
-  if(s.rowsPerPod===1 && t.containment!=='none') {
+  if(!pair && s.rowsPerPod===1 && t.containment!=='none') {
     const byId=new Map(equipment.map(e=>[e.id,e]));
     const paired=new Set<string>();
     for(let col=0;col<C;col++) {
@@ -1398,7 +1434,7 @@ function build(opts: HallLayoutOptions, s: PodSizing, crah: CatalogItem, walls: 
   }
 
   const contentBottom = y - facing.trailing;
-  const requiredWidth = round6(x0 - centreX + areaW + xZone + marginM + (gw === 'E' ? gd : 0));
+  const requiredWidth = round6(needW0);
   const requiredDepth = round6(Math.max(contentBottom, y0) + Math.max(yZone, 1.5) + marginM + (gw === 'N' ? gd : 0));
 
   const width = Math.max(hall.width, requiredWidth);

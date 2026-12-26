@@ -7,7 +7,7 @@ import { NVL72_ENTERPRISE_WIRING } from '../../model/referenceWiring.ts';
 import { inferProfile } from '../../model/upgrade.ts';
 import type { StandardsPresetId } from '../../standards/types.ts';
 import { defaultInferenceWorkload } from '../../workload/defaults.ts';
-import { inferenceMemoryEstimate } from '../../workload/inference.ts';
+import { inferenceMemoryEstimate, inferenceModelParallelGroupGpus, inferenceReplicaGpus } from '../../workload/inference.ts';
 import { autoSizeHall } from '../autosize.ts';
 import { findLayoutTemplate } from '../templates/index.ts';
 import { MI355X_DLC_DEFAULT_RACK } from './platforms.ts';
@@ -279,7 +279,18 @@ export function createGpuExampleProject(id: GpuExampleId, gpuCount: number): Pro
   const memory = rack.compute && inferenceMemoryEstimate(
     workload, 'aggregated', parallelism, rack.compute.gpuMemoryGB, rack.compute.scaleUp.domainSize,
   );
-  if (memory?.minimumTp && !memory.fits) parallelism.tp = memory.minimumTp;
+  if (memory?.minimumTp && !memory.fits && rack.compute) {
+    // Keep the TP/EP group within the node when the same GPU budget can
+    // hold the model by splitting its layers between pipeline stages.
+    const wide = { ...parallelism, tp: memory.minimumTp };
+    const { gpuMemoryGB, scaleUp } = rack.compute;
+    const stages = inferenceReplicaGpus(wide) / inferenceReplicaGpus(parallelism);
+    const pipelined = { ...parallelism, pp: parallelism.pp * stages };
+    const usePipeline = memory.minimumTp > scaleUp.domainSize && Number.isInteger(stages)
+      && inferenceModelParallelGroupGpus(pipelined) <= scaleUp.domainSize && pipelined.pp <= workload.model.layers
+      && inferenceMemoryEstimate(workload, 'aggregated', pipelined, gpuMemoryGB, scaleUp.domainSize)?.fits;
+    Object.assign(parallelism, usePipeline ? pipelined : wide);
+  }
   project.workloads = [workload];
   const template = findLayoutTemplate(example.templateId)!;
   const racksPerSU = sizing.scalableUnits ? sizing.racks / sizing.scalableUnits : undefined;

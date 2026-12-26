@@ -122,6 +122,8 @@ export function autoSizeBaseOptions(project: Project, hall: Project['halls'][num
     }),
     podsPerWave: req.podsPerWave,
     crahStrategy: req.crahStrategy,
+    pairSingleRack: req.autoSize && req.grid.auto,
+    reserveElectricalWall: req.autoSize && req.crahWalls === 'auto' && !hall.coolingPlacement?.crahWalls?.length,
     spinePlacement: zoneOf(project,req)==='row-ends'?'distributed':normalizePlacement(project.network.scaleOut.spinePlacement),
     templateId: req.templateId,
     servicesZone: zoneOf(project, req),

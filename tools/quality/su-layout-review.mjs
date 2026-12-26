@@ -10,9 +10,8 @@ const failures = [];
 let checked = 0;
 
 // Probe the installed example before regenerating it. Change one input at a time.
-function checkSettings(project) {
+function checkSettings(project, base) {
   const hall = project.halls[0];
-  const base = analyzeProject(project);
   const it = base.power.perHall[0].itKW;
   const budget = analyzeProject({ ...project, halls: [{ ...hall, itPowerBudgetKW: it / 2 }] });
   assert.equal(budget.power.perHall[0].utilization, 2, 'Budget utilization');
@@ -44,7 +43,9 @@ function checkSettings(project) {
 function check(id, gpus) {
   const project = createGpuExampleProject(id, gpus);
   const hall = project.halls[0];
-  const settings = gpus <= 1024 ? checkSettings(project) : undefined;
+  const initial = analyzeProject(project);
+  const initialWarnings = initial.issues.filter(i => i.severity !== 'info').map(i => i.id);
+  const settings = gpus <= 1024 ? checkSettings(project, initial) : undefined;
   const plan = scalableUnitDraft(project, hall.id);
   const layout = scalableUnitLayout(project, plan);
   const expected = {
@@ -82,13 +83,19 @@ function check(id, gpus) {
   assert.equal(result.analysis.network.unconnectedLinks ?? 0, 0, 'Unconnected links');
   assert.deepEqual(result.analysis.issues.filter(i => i.severity === 'error').map(i => i.id), [], 'Analysis errors');
   const warnings = result.analysis.issues.filter(i => i.severity === 'warning').map(i => i.id);
-  return { id, gpus, units: units.size, ...expected, itMW: result.analysis.summary.itMW, warnings, settings };
+  const final = project.halls[0];
+  return { id, gpus, units: units.size, ...expected, itMW: result.analysis.summary.itMW,
+    width: final.width, depth: final.depth, crahWalls: final.layoutPolicy?.crahWalls,
+    initialWarnings, warnings, settings };
 }
 
 for (const { id, sizes } of GPU_EXAMPLES) {
   for (const n of sizes) {
     try {
-      console.log(JSON.stringify(check(id, n)));
+      const row = check(id, n);
+      console.log(JSON.stringify(row));
+      assert.deepEqual(row.initialWarnings, [], 'Initial design');
+      assert.deepEqual(row.warnings, [], 'Regenerated design');
       checked++;
     } catch (error) {
       failures.push({ id, gpus: n, error: String(error).slice(0, 500) });

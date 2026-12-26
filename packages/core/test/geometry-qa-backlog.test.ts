@@ -8,7 +8,7 @@ import {
   type AutoSizeRequest, type Project, type ProjectAnalysis,
 } from '../src/index.ts';
 
-function size(p: Project, hallId: string, templateId: string, pods: number, grid: 'auto' | 'x' | 'y', columns = 1, gpuRackCatalogId?: string) {
+function size(p: Project, hallId: string, templateId: string, pods: number, grid: 'auto' | 'x' | 'y', columns = 1, gpuRackCatalogId?: string, crahWalls: AutoSizeRequest['crahWalls'] = 'auto') {
   const hall = p.halls.find((h) => h.id === hallId)!;
   const lo = layoutOptionsFromProject(p, hall);
   const tpl = resolveLayoutTemplate(templateId, { project: p })!;
@@ -17,7 +17,7 @@ function size(p: Project, hallId: string, templateId: string, pods: number, grid
     template: { ...tpl.pod, ...(gpuRackCatalogId ? { gpuRackCatalogId } : {}), cduCatalogId: lo.template.cduCatalogId, cduRedundancy: lo.template.cduRedundancy, oversubscription: lo.template.oversubscription, accelerators: [] },
     pods, services: { spineRacks: 'auto', storageRacks: 0, cpuRacks: 0, mgmtRacks: 0 }, crahCatalogId: lo.crahCatalogId, marginM: 1, podsPerWave: 2,
     waveStart: defaultWaveStart(p, hallId), autoSize: true, crahStrategy: tpl.defaults.crahStrategy, servicesZone: 'auto',
-    grid: { auto: grid === 'auto', orientation: grid === 'y' ? 'y' : 'x', columns }, crahWalls: 'auto',
+    grid: { auto: grid === 'auto', orientation: grid === 'y' ? 'y' : 'x', columns }, crahWalls,
   };
   const r = autoSizeHall(p, hallId, req);
   if (!r.ok) throw new Error(`${templateId} did not fit`);
@@ -59,9 +59,20 @@ describe('QA backlog geometry: site conflicts of auto-sized halls', () => {
     expect(a.issues.filter((i) => i.id.startsWith('site-hall-overlap-'))).toEqual([]);
   }, 240_000);
 
-  it('a 16-SU hall whose rooms stand on CRAH walls is moved clear of the hall before it', () => {
+  it('keeps the electrical rooms clear of automatic cooling walls in a new 16-SU hall', () => {
     const { project: p, hallId } = addHall(structuredClone(createNvidiaReferenceProject().project), {});
-    const r = size(p, hallId, 'std-orw-liquid-sidecar-du', 16, 'auto', 1, 'amd-helios-mi455x');
+    size(p, hallId, 'std-orw-liquid-sidecar-du', 16, 'auto', 1, 'amd-helios-mi455x');
+    const a = analyzeProject(p);
+    expect(siteOverlaps(p, a)).toEqual([]);
+    const rooms = a.power.rooms?.filter(room => room.hallId === hallId);
+    expect(rooms?.length).toBeGreaterThan(0);
+    expect(rooms?.filter(room => room.conflict)).toEqual([]);
+    expect(p.halls.find(h => h.id === hallId)!.layoutPolicy!.crahWalls!.length).toBeLessThan(4);
+  }, 240_000);
+
+  it('a 16-SU hall with all four CRAH walls explicitly requested is moved clear of the previous hall', () => {
+    const { project: p, hallId } = addHall(structuredClone(createNvidiaReferenceProject().project), {});
+    const r = size(p, hallId, 'std-orw-liquid-sidecar-du', 16, 'auto', 1, 'amd-helios-mi455x', ['W','E','N','S']);
     const a = analyzeProject(p);
     expect(siteOverlaps(p, a)).toEqual([]);
     expect(r.report.corrections).toContain('room-gap');

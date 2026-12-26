@@ -115,6 +115,7 @@ it.each([[0,82],[90,82],[90,256]])('fits the original slot at %i degrees with %i
 });
 
 const configurations=[
+  ['mi355x',8],['mi355x-amd',8],['mi355x-amd',64],['dgx-b300',8],['gb200-nvl72',72],['vr-nvl72',72],
   ['mi355x',128],['mi355x',512],['mi355x',1024],['mi355x',2048],
   ['helios-mi455x',72],['helios-mi455x',216],['helios-mi455x',1008],
   ['gb300-nvl72',72],['gb300-nvl72',144],['gb200-nvl72',576],
