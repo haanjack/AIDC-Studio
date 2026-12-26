@@ -4,7 +4,7 @@ import { useT } from '../i18n/index.ts';
 import { useApp } from '../store/appStore.ts';
 import { useProjectDialog } from './ProjectMenu.tsx';
 
-const STEPS = ['project', 'layout', 'view', 'workload', 'cooling', 'review'] as const;
+export const STEPS = ['project', 'layout', 'view', 'workload', 'cooling', 'review'] as const;
 
 export function Tutorial({ step, onChange, onClose }: {
   step: number;

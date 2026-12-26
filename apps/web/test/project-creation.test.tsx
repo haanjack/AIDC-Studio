@@ -35,7 +35,7 @@ describe('project starting points', () => {
   it('offers a tutorial, an empty site and vendor examples on Home, and defaults a new project to empty', async () => {
     useProjectDialog.getState().open({ kind: 'new' });
     const { container } = render(<><HomeScreen /><ProjectDialogs /></>);
-    expect([...container.querySelectorAll('[data-home-card]')].map((card) => card.getAttribute('data-home-card'))).toEqual(['tutorial', 'empty', 'example']);
+    expect([...container.querySelectorAll('[data-home-card]')].map((card) => card.getAttribute('data-home-card'))).toEqual(['empty', 'example']);
     expect(container.querySelector('[data-start=copy]')).toBeNull();
     expect(container.querySelector<HTMLInputElement>('[data-start="empty"] input')!.checked).toBe(true);
     expect(container.querySelector('[data-project-example]')).toBeNull();
@@ -116,9 +116,15 @@ describe('project starting points', () => {
     expect([...quantity.options].map(option => Number(option.value))).toEqual([72, 216, 1008, 4032, 6048, 6912, 8064, 31104, 129024]);
   });
 
+  it('opens the selected tutorial chapter directly from Home', async () => {
+    const { container } = render(<><HomeScreen /><HelpDrawer page="overview" /></>);
+    fireEvent.click(container.querySelector('[data-home-step=cooling]')!);
+    await waitFor(() => expect(container.querySelector('[data-tutorial-step=cooling]')).not.toBeNull());
+  });
+
   it('pre-fills the practice sample and advances the tutorial after creation', async () => {
     const { container, getByRole } = render(<><HomeScreen /><HelpDrawer page="overview" /><ProjectDialogs /></>);
-    fireEvent.click(container.querySelector('[data-home-card=tutorial]')!);
+    fireEvent.click(container.querySelector('[data-home-step=project]')!);
     fireEvent.click(getByRole('button', { name: 'Open practice sample' }));
     expect(container.querySelector<HTMLSelectElement>('#project-new-example')!.value).toBe('mi355x');
     expect(container.querySelector<HTMLSelectElement>('#project-new-gpu-count')!.value).toBe('128');

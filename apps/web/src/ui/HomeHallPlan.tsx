@@ -1,9 +1,6 @@
 // The hall plan on the start screen: the 2D view's own scene and palette (buildHallPrims → projectPlan, palette2d), drawn
 // small in the layers the 2D view shows by default and at the detail it shows when zoomed out. The geometry is the
-// project's own. Only a first run shows something the user did not make — the built-in example hall that sits under the
-// start screen — and the caption says so.
-// The frame is there from the first paint, so the column beside it does not move when the plan arrives; while the next
-// plan is being read, the frame keeps the one that was there.
+// selected project's own. Clear the previous drawing as soon as the selection changes.
 import { useEffect, useRef, useState } from 'react';
 import { buildHallPrims, LAYERS, projectPlan, resolveCatalog, withCatalog, type DrawList2D, type LayerId, type Project } from '@aidc/core';
 import { api, type ProjectListItem } from '../app/api.ts';
@@ -20,9 +17,6 @@ const FIGURE_LOD = 1;
 const MARGIN = 0.4;
 /** Plans and projects kept for the start screen: the few it shows, not every one that was ever opened. */
 const KEPT = 8;
-/** The window the frame is shown in, the same as the CSS rule of `.home-plan`: outside it nothing is read or drawn. */
-const FRAME_SHOWN = '(min-width: 1200px) and (min-height: 640px)';
-
 const fixed = (value: number) => Math.round(value * 100) / 100;
 
 /** The plan list as an SVG string: world metres in the viewBox, strokes kept at their CSS pixel weights. */
@@ -50,7 +44,6 @@ function planFigure(list: DrawList2D, theme: Theme2D, label: string) {
 
 /** A plan as the frame shows it, with the words that go with it. */
 interface DrawnPlan {
-  /** 'example' on a first run, else the project's id */
   id: string;
   svg: string;
   count: number;
@@ -58,14 +51,13 @@ interface DrawnPlan {
 }
 
 /** The plan of a project's first hall, drawn small. */
-function drawPlan(project: Project, hall: { id: string; name: string }, target: ProjectListItem | null, t: (key: string) => string, theme: Theme2D): DrawnPlan {
-  const example = !target;
-  const caption = `${example ? t('shell.home.plan.example') : target.name} · ${hall.name}`;
+function drawPlan(project: Project, hall: { id: string; name: string }, target: ProjectListItem, t: (key: string) => string, theme: Theme2D): DrawnPlan {
+  const caption = `${target.name} · ${hall.name}`;
   // Hall detail holds the whole footprints. Pod detail adds the per-rack branches and fittings, which this size never draws.
   const figure = withCatalog(resolveCatalog(project, libraryCache), () =>
     planFigure(projectPlan(buildHallPrims(project, null, { hallId: hall.id, detail: 'hall' })), theme, `${t('shell.home.plan.title')} — ${caption}`),
   );
-  return { id: example ? 'example' : target.id, svg: figure.svg, count: figure.count, caption };
+  return { id: target.id, svg: figure.svg, count: figure.count, caption };
 }
 
 /** `value` stored under `key`, as the newest of at most KEPT entries. */
@@ -82,8 +74,7 @@ const plans = new Map<string, DrawnPlan>();
 const projects = new Map<string, Project | null>();
 
 /** The project behind a plan: the one under the start screen, else a copy in this browser, else the server. */
-async function readProject(key: string, target: ProjectListItem | null, inBrowser: boolean, online: boolean, fallback: Project | null): Promise<Project | null> {
-  if (!target) return fallback;
+async function readProject(key: string, target: ProjectListItem, inBrowser: boolean, online: boolean, fallback: Project | null): Promise<Project | null> {
   if (fallback?.id === target.id) return fallback;
   if (projects.has(key)) return projects.get(key) ?? null;
   let project: Project | null;
@@ -98,35 +89,24 @@ async function readProject(key: string, target: ProjectListItem | null, inBrowse
   return remember(projects, key, project);
 }
 
-export function HomeHallPlan({ target, inBrowser, fallback }: { target: ProjectListItem | null; inBrowser: boolean; fallback: Project | null }) {
+export function HomeHallPlan({ target, inBrowser, fallback }: { target: ProjectListItem; inBrowser: boolean; fallback: Project | null }) {
   const { t, locale } = useI18n();
   const theme: Theme2D = useApp((s) => s.theme) === 'light' ? 'paper' : 'dark';
   const online = useApp((s) => s.serverOnline);
   const libraryVersion = useApp((s) => s.libraryVersion);
 
-  // null target = a first run: the example hall that sits under the start screen stands in, and is labelled as an example.
-  const key = target ? `${target.id}:${target.savedAt ?? target.updatedAt}` : 'example';
+  const key = `${target.id}:${target.savedAt ?? target.updatedAt}`;
   const cacheKey = `${key}|${theme}|${locale}|${libraryVersion}`;
   // The last plan settled on, by the key it answers. `drawn: null` = the selected project has nothing to draw.
   const [settled, setSettled] = useState<{ cacheKey: string; drawn: DrawnPlan | null } | null>(() => {
     const drawn = plans.get(cacheKey);
     return drawn ? { cacheKey, drawn } : null;
   });
-  // A window without room for the frame shows none (CSS), so the plan behind it is not read either.
-  const [shown, setShown] = useState(() => window.matchMedia(FRAME_SHOWN).matches);
-  useEffect(() => {
-    const media = window.matchMedia(FRAME_SHOWN);
-    const change = () => setShown(media.matches);
-    media.addEventListener('change', change);
-    return () => media.removeEventListener('change', change);
-  }, []);
-
   // How the project is read only matters on a miss of the caches, so the plan follows its key alone: the project's
   // identity and version, the theme and the language. The latest readers are kept for the effect below.
   const read = useRef({ target, inBrowser, online, fallback, t, theme });
   useEffect(() => { read.current = { target, inBrowser, online, fallback, t, theme }; });
   useEffect(() => {
-    if (!shown) return;
     let live = true;
     let frame = 0;
     (async () => {
@@ -146,13 +126,11 @@ export function HomeHallPlan({ target, inBrowser, fallback }: { target: ProjectL
       }
     })();
     return () => { live = false; cancelAnimationFrame(frame); };
-  }, [cacheKey, key, shown]);
+  }, [cacheKey, key]);
 
-  // A window without room for the frame gets no frame at all (the CSS rule of `.home-plan` says the same).
-  if (!shown) return null;
   const current = settled?.cacheKey === cacheKey ? settled : null;
   // The selected project could not be read, or has no hall: there is nothing to stand beside the list.
-  if (current && !current.drawn) return null;
+  if (current && !current.drawn) return <p role="status" className="home-empty">{t('shell.home.plan.unavailable')}</p>;
   // Never pair a newly selected project with a previous floor plan.
   const drawn = current?.drawn;
   const loading = !current;

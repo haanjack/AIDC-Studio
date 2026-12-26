@@ -28,10 +28,9 @@ const freePort = () => new Promise((resolve, reject) => {
 
 async function check(kind, payload, runtime) {
   const port = await freePort(), base = `http://127.0.0.1:${port}`;
-  const macLauncher = mac && kind === 'server';
-  const child = spawn(macLauncher ? '/bin/sh' : runtime, [join(payload, macLauncher ? 'start.sh' : 'apps/server/src/main.ts')], {
+  const child = spawn(runtime, [join(payload, 'apps/server/src/main.ts')], {
     cwd: payload,
-    env: {...process.env, ...(kind === 'desktop' ? {ELECTRON_RUN_AS_NODE: '1'} : {}),
+    env: {...process.env, ELECTRON_RUN_AS_NODE: '1', AIDC_RELEASE_EDITION: 'desktop',
       HOST: '127.0.0.1', PORT: String(port), AIDC_OPEN: '0', AIDC_SEED: '1',
       AIDC_DATA_DIR: join(temporary, kind, 'projects'),
       AIDC_PUBLIC_ASSETS: join(payload, 'apps/web/dist/assets'), AIDC_WEB_DIST: join(payload, 'apps/web/dist')},
@@ -58,6 +57,11 @@ async function check(kind, payload, runtime) {
     const manifest = JSON.parse(await readFile(join(payload, 'package.json'), 'utf8'));
     assert.equal(health.version, manifest.version);
     assert.equal(health.webBuilt, true);
+    assert.equal(health.releaseRuntime.edition, 'desktop');
+    for (const file of ['startup.html', 'startup.css', 'launch.svg']) {
+      assert(existsSync(join(payload, 'apps/web/dist', file)), 'Missing startup asset: ' + file);
+    }
+    assert(existsSync(join(payload, 'apps/server/src/mcp-stdio.ts')), 'Missing MCP entry point');
     assert(health.features.includes('inferencex-baseline-import'), 'InferenceX importer missing from server');
     const importer = spawnSync(runtime, [join(payload, 'apps/server/src/import-inferencex.ts'), '--help'], {
       env: {...process.env, ...(kind === 'desktop' ? {ELECTRON_RUN_AS_NODE: '1'} : {})},
@@ -121,10 +125,7 @@ async function checkMacWindow(executable, version) {
 async function checkMacPackages() {
   const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   const dist = join(root, 'dist-release');
-  const server = join(temporary, 'mac-server');
-  await mkdir(server);
-  execFileSync('tar', ['-xzf', join(dist, `aidc-studio-${version}-server-macos.tar.gz`), '-C', server], { stdio: 'inherit' });
-  const results = [await check('server', join(server, 'aidc-studio'), process.execPath)];
+  const results = [];
   for (const arch of ['x64', 'arm64']) {
     const zip = join(dist, `aidc-studio-${version}-desktop-macos-${arch}.zip`);
     if (arch !== process.arch && !existsSync(zip)) continue;
@@ -152,7 +153,6 @@ async function checkMacPackages() {
 
 try {
   const results = mac ? await checkMacPackages() : [
-    await check('server', join(root, '.release/aidc-studio'), process.execPath),
     await check('desktop', join(desktop, 'resources/app'), join(desktop, win ? 'AIDC Studio.exe' : 'AIDC Studio')),
   ];
   console.log(JSON.stringify({platform: process.platform, passed: true, results, logs: temporary}, null, 2));

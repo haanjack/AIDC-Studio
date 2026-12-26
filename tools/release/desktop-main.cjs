@@ -164,20 +164,21 @@ function createWindow(port) {
     { role: 'help', submenu: [{ label: 'Open server log', click: () => shell.showItemInFolder(LOG) }] },
   ]));
   win.on('closed', () => { win = null; app.quit(); });
-  void win.loadURL(`http://127.0.0.1:${port}/`);
+  const splash = path.join(PAYLOAD, 'apps', 'web', app.isPackaged ? 'dist' : 'public', 'startup.html');
+  return win.loadFile(splash).catch(() => {});
 }
 
 async function main() {
   const port = await pickPort();
   startServer(port);
   try {
-    await waitReady(port);
+    await Promise.all([waitReady(port), createWindow(port)]);
   } catch (e) {
     dialog.showErrorBox('AIDC Studio', `Failed to start the local server: ${e.message}\nLog: ${LOG}`);
     app.quit();
     return;
   }
-  createWindow(port);
+  if (win && !win.isDestroyed()) void win.loadURL(`${appOrigin}/`);
 }
 
 async function releaseProjectLock() {

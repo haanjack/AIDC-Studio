@@ -115,6 +115,7 @@ const shell: Record<string, string> = {
   'shell.home.listLabel': '프로젝트 {n}개',
   'shell.home.open': '열기',
   'shell.home.rowLabel': '{name} 미리보기 — {details}',
+  'shell.home.plan.unavailable': '이 프로젝트의 평면도를 표시할 수 없습니다.',
   'shell.home.plan.title': '홀 평면도',
   'shell.home.plan.example': '예시 설계 평면도',
   'shell.home.firstRunHint': '아직 저장된 프로젝트가 없습니다. 시작한 프로젝트는 다음부터 최근 프로젝트에 나타납니다.',

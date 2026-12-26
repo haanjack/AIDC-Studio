@@ -117,6 +117,7 @@ const shell: Record<string, string> = {
   'shell.home.listLabel': '{n} projects',
   'shell.home.open': 'Open',
   'shell.home.rowLabel': 'Preview {name} — {details}',
+  'shell.home.plan.unavailable': 'No floor plan is available for this project.',
   'shell.home.plan.title': 'Hall plan',
   'shell.home.plan.example': 'Example design — hall plan',
   'shell.home.firstRunHint': 'No saved projects yet. Projects you start will appear under Recent projects from next time.',

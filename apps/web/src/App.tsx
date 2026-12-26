@@ -302,7 +302,7 @@ export function App() {
   }) : '';
   const kpiText = summary ? `${fmtNum(summary.gpus)} GPU · ${summary.itMW.toFixed(1)} MW IT · ${designPueLabel}` : '';
 
-  if (s.bootStatus !== 'ready') return <div className="startup-status" role="status"><strong>AIDC Studio</strong><p>{t('shell.loading.startup')}</p></div>;
+  if (s.bootStatus !== 'ready') return <div className="startup-status" role="status"><strong>AIDC Studio</strong><small>AI Factory Planner</small><p>{t('shell.loading.startup')}</p></div>;
 
   // The brand is a control only when it leads somewhere: back to the loaded workspace from home, or to home from a workspace.
   const brandLabel = s.atHome ? t('shell.topbar.backToWork', { name: s.project.name }) : t('shell.topbar.home');
@@ -317,10 +317,10 @@ export function App() {
             <div className="brand-mark" aria-hidden="true">AI</div>AIDC Studio <small>{t('shell.topbar.brandSub')}</small>
           </button>}
         <ProjectTopbar />
-        <span className={`pill topbar-save-status ${saveTone}${savePulse ? ' save-ack' : ''}`} role="status" data-save-status={saveLabel}
+        {!s.atHome && <span className={`pill topbar-save-status ${saveTone}${savePulse ? ' save-ack' : ''}`} role="status" data-save-status={saveLabel}
           title={s.serverOnline ? t('shell.topbar.serverConnected') : t('shell.topbar.offlineMode')}>
           <span className="dot" />{t(`shell.topbar.${pillLabel}`)}
-        </span>
+        </span>}
         <button type="button" className="btn primary sm topbar-save" data-project-save onClick={() => { void s.save('manual'); setSavePulse(true); }}
           disabled={s.projectLoading !== null || (readOnly && !s.saveOriginPendingCreation)} aria-label={t('settings.action.save')}
           title={`${t('settings.action.save')} (${shortcutLabel('save', bindings)})`}><Icon name="save" size={14} /></button>

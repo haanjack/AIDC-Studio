@@ -46,25 +46,26 @@ const sections = (container: HTMLElement) => [...container.querySelectorAll('[da
 const rows = (container: HTMLElement) => [...container.querySelectorAll('.home-recent-item')];
 
 describe('home screen', () => {
-  it('first run: the start section leads with the tutorial as the guided path, and there is no recent section', () => {
+  it('first run: the start section leads with tutorial steps beside the actions, and there is no recent section', () => {
     const { container, getByText } = render(<HomeScreen />);
     expect(container.querySelector('[data-home-screen]')?.getAttribute('data-home-state')).toBe('first-run');
     expect(sections(container)).toEqual(['start']);
-    expect([...container.querySelectorAll('[data-home-card]')].map((card) => card.getAttribute('data-home-card'))).toEqual(['tutorial', 'empty', 'example']);
+    expect([...container.querySelectorAll('[data-home-card]')].map((card) => card.getAttribute('data-home-card'))).toEqual(['empty', 'example']);
     expect(container.querySelectorAll('.btn.primary')).toHaveLength(0);
     expect(getByText(/No saved projects yet/)).toBeTruthy();
-    expect(container.querySelector('.home-links button')?.textContent).toContain('Browser storage');
+    expect(container.querySelectorAll('[data-home-step]')).toHaveLength(6);
+    expect(container.textContent).not.toMatch(/Browser storage|Recently deleted/);
   });
 
-  it('returning: the recent projects lead, and starting something else is one row with one filled button', () => {
+  it('returning: start actions precede recent projects and one Open button', () => {
     useApp.setState({ projects: many(4) });
     const { container } = render(<HomeScreen />);
-    expect(sections(container)).toEqual(['recent', 'start']);
+    expect(sections(container)).toEqual(['start', 'recent']);
     expect(rows(container)).toHaveLength(4);
     expect(container.querySelector('[data-home-all]')).toBeNull();
     expect([...container.querySelectorAll('.btn.primary')].map((b) => b.textContent)).toEqual(['Open']);
     expect(container.querySelectorAll('.home-card')).toHaveLength(0);
-    expect([...container.querySelectorAll('[data-home-action]')].map((b) => b.getAttribute('data-home-action'))).toEqual(['empty', 'example', 'tutorial']);
+    expect([...container.querySelectorAll('[data-home-action]')].map((b) => b.getAttribute('data-home-action'))).toEqual(['empty', 'example']);
     // a row says what an engineer scans it for, and leaves out a zero count
     expect(rows(container)[0].querySelector('.hint')?.textContent).toBe('1 hall · IT limit 16 MW · Client A · Campus · Kim');
     expect(container.querySelector('[data-home-section="recent"] .home-section-head')?.textContent).toContain('Create a copy from a file');
@@ -159,7 +160,7 @@ describe('home screen', () => {
       expect(button.disabled).toBe(true);
       expect(button.getAttribute('aria-describedby')).toBe('home-offline');
     }
-    expect(container.querySelector<HTMLButtonElement>('[data-home-action="tutorial"]')!.disabled).toBe(false);
+    expect(container.querySelector<HTMLButtonElement>('[data-home-step="project"]')!.disabled).toBe(false);
   });
 
   it('offline on a first run: the tutorial and a file still work, the two project templates wait', () => {
@@ -168,7 +169,7 @@ describe('home screen', () => {
     expect(container.querySelector('[data-home-offline]')).not.toBeNull();
     expect(container.querySelector('.home-first-run')).toBeNull();
     const disabled = [...container.querySelectorAll<HTMLButtonElement>('[data-home-card]')].map((card) => `${card.dataset.homeCard}:${card.disabled}`);
-    expect(disabled).toEqual(['tutorial:false', 'empty:true', 'example:true']);
+    expect(disabled).toEqual(['empty:true', 'example:true']);
   });
 
   it('N starts a project and O opens a file while the start screen has the focus; typing in the search is left alone', () => {
@@ -201,42 +202,34 @@ describe('home hall plan', () => {
     const { container } = render(<HomeScreen />);
     const row = container.querySelector('[data-home-recent="selected-a"]')!;
     const open = container.querySelector('[data-home-open]');
+    expect(container.querySelector('[data-home-tutorial]')).not.toBeNull();
+    expect(open?.hasAttribute('disabled')).toBe(true);
+    expect(api.getProject).not.toHaveBeenCalled();
     fireEvent.click(row);
+    expect(container.querySelector('[data-home-tutorial]')).toBeNull();
     expect(container.querySelectorAll('[data-home-open]')).toHaveLength(1);
     expect(container.querySelector('[data-home-open]')).toBe(open);
     expect(row.getAttribute('aria-pressed')).toBe('true');
     await waitFor(() => expect(container.querySelector('[data-home-plan="selected-a"]')).not.toBeNull());
     expect(openProject).not.toHaveBeenCalled();
+    fireEvent.click(container.querySelector('[data-home-back]')!);
+    expect(container.querySelector('[data-home-tutorial]')).not.toBeNull();
+    expect(container.querySelector('.home-plan')).toBeNull();
+    fireEvent.click(row);
     fireEvent.click(container.querySelector('[data-home-open="selected-a"]')!);
     expect(openProject).toHaveBeenCalledWith(a.id, { name: a.name });
   });
 
   const settle = async () => { for (let i = 0; i < 6; i++) await new Promise<void>((resolve) => setTimeout(resolve, 30)); };
 
-  it('a first run shows the example hall that sits under the start screen, and says it is an example', async () => {
-    const { container } = render(<HomeScreen />);
-    // The frame is part of the first paint, so the column beside it keeps its place; the plan fills the frame after it.
-    const frame = container.querySelector<HTMLElement>('.home-plan');
-    expect(frame).not.toBeNull();
-    expect(frame!.dataset.homePlanState).toBe('loading');
-    expect(frame!.querySelector('svg')).toBeNull();
-    await settle();
-    const plan = container.querySelector<HTMLElement>('[data-home-plan="example"]');
-    expect(plan).not.toBeNull();
-    expect(plan!.dataset.homePlanState).toBe('drawn');
-    expect(plan!.querySelectorAll('svg rect').length).toBeGreaterThan(50);
-    expect(plan!.querySelector('svg')?.getAttribute('role')).toBe('img');
-    expect(plan!.querySelector('figcaption')?.textContent).toMatch(/^Example design — hall plan · /);
-    expect(container.querySelector('[data-home-screen]')?.querySelector('[data-home-section="start"]')).not.toBeNull();
-  });
-
-  it('a returning user sees the plan of the project at the top of the list, read from the browser copy when the server is away', async () => {
+  it('a returning user sees the plan of the selected project, read from the browser copy when the server is away', async () => {
     const spy = vi.spyOn(api, 'getProject');
     const copy = { ...structuredClone(initialState.project), id: 'b1', name: 'Browser only', equipment: initialState.project.equipment.slice(0, 40) };
     await writeProjectDraft(copy, null, { pendingCreation: true, recoveryLabel: 'copy' });
     const entry = (await listBrowserProjects()).find((item) => item.id === 'b1')!;
     useApp.setState({ serverOnline: false, browserProjects: [entry] });
     const { container } = render(<HomeScreen />);
+    fireEvent.click(rows(container)[0]);
     await settle();
     const plan = container.querySelector<HTMLElement>('[data-home-plan="b1"]');
     expect(plan).not.toBeNull();
@@ -247,32 +240,10 @@ describe('home hall plan', () => {
   it('a project at the top of the list that cannot be read leaves no empty frame beside the list', async () => {
     useApp.setState({ projects: [item(1)] });
     const { container } = render(<HomeScreen />);
+    fireEvent.click(rows(container)[0]);
     expect(container.querySelector('.home-plan')).not.toBeNull();             // waiting to be read
     await settle();
     expect(container.querySelector('.home-plan')).toBeNull();
-  });
-});
-
-describe('the hall plan and the window', () => {
-  const settle = async () => { for (let i = 0; i < 6; i++) await new Promise<void>((resolve) => setTimeout(resolve, 30)); };
-
-  it('on a window without room for the frame the plan is neither read nor drawn', async () => {
-    const spy = vi.mocked(api.getProject);
-    setWindow(1024, 768);
-    useApp.setState({ projects: [item(1)] });
-    const { container } = render(<HomeScreen />);
-    await settle();
-    expect(container.querySelector('.home-plan')).toBeNull();
-    expect(spy).not.toHaveBeenCalled();
-  });
-
-  it('when the window grows into room, the plan is read and drawn', async () => {
-    setWindow(1024, 768);
-    const { container } = render(<HomeScreen />);
-    expect(container.querySelector('.home-plan')).toBeNull();
-    resize(1600, 1000);
-    await waitFor(() => expect(container.querySelector<HTMLElement>('[data-home-plan="example"]')?.dataset.homePlanState).toBe('drawn'));
-    expect(container.querySelector('[data-home-plan="example"]')!.querySelectorAll('svg rect').length).toBeGreaterThan(50);
   });
 });
 

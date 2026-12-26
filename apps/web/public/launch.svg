@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1440 900" fill="none">
+  <defs>
+    <radialGradient id="sky" cx=".77" cy=".55" r=".62">
+      <stop stop-color="#103c58"/><stop offset=".55" stop-color="#081d33"/><stop offset="1" stop-color="#050d19"/>
+    </radialGradient>
+    <linearGradient id="shadow">
+      <stop stop-color="#050d19"/><stop offset=".27" stop-color="#050d19" stop-opacity=".98"/>
+      <stop offset=".56" stop-color="#050d19" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="side" x2=".9" y2="1">
+      <stop stop-color="#103b55"/><stop offset=".55" stop-color="#0a233d"/><stop offset="1" stop-color="#061328"/>
+    </linearGradient>
+    <linearGradient id="top" x2="1" y2=".25">
+      <stop stop-color="#267997"/><stop offset=".5" stop-color="#124663"/><stop offset="1" stop-color="#102e48"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#8cf7ff"/><stop offset=".7" stop-color="#178cbb"/><stop offset="1" stop-color="#143858"/>
+    </linearGradient>
+    <pattern id="grid" width="96" height="48" patternUnits="userSpaceOnUse">
+      <path d="M0 0L96 48M96 0L0 48" stroke="#3884a6" stroke-width=".6"/>
+      <circle cx="48" cy="24" r="1.4" fill="#5dc3df"/>
+    </pattern>
+    <pattern id="server" width="54" height="32" patternUnits="userSpaceOnUse">
+      <rect width="54" height="30" fill="#0b263d"/>
+      <path d="M4 5H49M4 14H49M4 23H49" stroke="#020e1e" stroke-width="6"/>
+      <path d="M6 5H44M6 14H44M6 23H44" stroke="#277793" stroke-dasharray="1 2" stroke-width="4"/>
+      <path d="M7 5H14M30 14H35M18 23H24M46 5H49M46 14H49" stroke="#52edfa" stroke-width="2"/>
+      <path d="M46 23H49" stroke="#febd70" stroke-width="2"/>
+    </pattern>
+    <g id="rack" stroke-linejoin="round">
+      <path d="M0 0l104 -52 66 33 -104 52z" fill="url(#top)" stroke="#66d1e9"/>
+      <path d="M12 0l92 -46m-84 50l92 -46m-57 63l92 -46m-84 50l92 -46" stroke="#031626" stroke-width="4"/>
+      <path d="M66 33l104 -52v245L66 278Z" fill="url(#side)" stroke="#337797"/>
+      <path d="M76 37l85 -42v223l-85 42zM118 16v223" stroke="#28546e"/>
+      <g transform="skewY(26.565)">
+        <path d="M0 0H66V245H0Z" fill="#031123" stroke="url(#edge)" stroke-width="1.8"/>
+        <rect x="6" y="11" width="54" height="222" fill="url(#server)"/>
+        <path d="M3 5v232M63 5v232" stroke="url(#edge)" stroke-width="1.5"/>
+        <path d="M8 9H58M8 106H58M8 202H58" stroke="#78dbea"/>
+        <path d="M9 116H57M9 125H57" stroke="#061425" stroke-width="8"/>
+      </g>
+    </g>
+    <g id="row">
+      <use xlink:href="#rack"/><use xlink:href="#rack" x="70" y="35"/>
+      <use xlink:href="#rack" x="140" y="70"/><use xlink:href="#rack" x="210" y="105"/>
+      <use xlink:href="#rack" x="280" y="140"/><use xlink:href="#rack" x="350" y="175"/>
+      <use xlink:href="#rack" x="420" y="210"/>
+    </g>
+    <!-- Six bundled drops follow the same pitch as the row below. -->
+    <path id="link" d="M-1120 -720L-12 -166Q20 -150 20 -116V-1"/>
+    <g id="bundle">
+      <use xlink:href="#link"/><use xlink:href="#link" x="5" y="2.5"/>
+      <use xlink:href="#link" x="10" y="5"/><use xlink:href="#link" x="15" y="7.5"/>
+      <use xlink:href="#link" x="20" y="10"/>
+    </g>
+    <g id="links" stroke-width="1.7">
+      <use xlink:href="#bundle" x="474" y="178.0"/>
+      <use xlink:href="#bundle" x="395" y="147.5"/>
+      <use xlink:href="#bundle" x="316" y="117.0"/>
+      <use xlink:href="#bundle" x="237" y="86.5"/>
+      <use xlink:href="#bundle" x="158" y="56.0"/>
+      <use xlink:href="#bundle" x="79" y="25.5"/>
+      <use xlink:href="#bundle" x="0" y="-5.0"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1440V900H0Z"/>
+  <path fill="url(#grid)" opacity=".33" d="M0 0H1440V900H0Z"/>
+  <g transform="translate(1180 166)" opacity=".48">
+    <use xlink:href="#row"/><use xlink:href="#links" stroke="#458ee4"/>
+  </g>
+  <g transform="translate(964 274)">
+    <use xlink:href="#row"/><use xlink:href="#links" stroke="#ff9963"/>
+  </g>
+  <g transform="translate(748 382)">
+    <use xlink:href="#row"/><use xlink:href="#links" stroke="#39d5ff"/>
+  </g>
+  <g transform="translate(532 490)" opacity=".36">
+    <use xlink:href="#row"/><use xlink:href="#links" stroke="#5a85ff"/>
+  </g>
+  <path fill="url(#shadow)" d="M0 0H1440V900H0Z"/>
+</svg>

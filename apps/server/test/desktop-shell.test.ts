@@ -44,6 +44,8 @@ class BrowserWindow {
   restore() { this.restored++; this.minimized = false; }
   focus() { this.focused++; }
   show() { this.shown++; }
+  isDestroyed() { return false; }
+  async loadFile(file) { this.splash = file; }
   loadURL(url) { this.loaded = url; }
 }
 module.exports = {
@@ -89,9 +91,10 @@ function loadShell(port: number | null = 8787): { shell: { createWindow(port: nu
 const APP = 'http://127.0.0.1:8787';
 
 describe('desktop shell — the window', () => {
-  it('opens the local server page in a sandboxed window without Node integration', () => {
+  it('opens the local startup screen in a sandboxed window without Node integration', () => {
     const { win } = loadShell();
-    expect(win.loaded).toBe(`${APP}/`);
+    expect(win.splash).toBe(join(process.cwd(), 'apps', 'web', 'dist', 'startup.html'));
+    expect(win.loaded).toBeUndefined();
     expect(win.options.webPreferences).toEqual({ contextIsolation: true, nodeIntegration: false, sandbox: true });
     // it is shown when it has painted, not as an empty frame
     expect(win.options.show).toBe(false);
@@ -124,6 +127,7 @@ describe('desktop shell — the window', () => {
     const { record } = loadShell(null);
     await record.start();
     const win = record.windows.at(-1);
+    expect(win.loaded).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
     let acknowledge!: () => void;
     const release = new Promise<void>(resolve => { acknowledge = resolve; });
     win.webContents.isDestroyed = () => false;

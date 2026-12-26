@@ -1,7 +1,4 @@
-// Home (start) screen. What there is to reopen decides the order:
-//  · first run (nothing saved yet) — the start section leads, with the tutorial as the guided path;
-//  · returning — the recent projects lead, and starting something else is one quiet row.
-// Reached on a first visit and through the brand button; a loaded project stays loaded underneath, so leaving home is instant.
+import { STEPS } from './Tutorial.tsx';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useApp } from '../store/appStore.ts';
 import { formatRelative, useI18n } from '../i18n/index.ts';
@@ -76,8 +73,8 @@ export function HomeScreen() {
   const filtered = useMemo(() => (q ? all.filter((p) => p.name.toLowerCase().includes(q) || (p.savedBy ?? '').toLowerCase().includes(q)) : all), [all, q]);
   const rows = showAll ? filtered.slice(0, visible) : all.slice(0, recentLimit);
   const more = showAll ? filtered.length - rows.length : total - rows.length;
-  const selected = rows.find(p => p.id === cursor) ?? rows[0];
-  const tabStop = selected?.id;
+  const selected = rows.find(p => p.id === cursor);
+  const tabStop = selected?.id ?? rows[0]?.id;
   // A row can leave the list while it holds the focus: the window got shorter, or the list was read again. The focus
   // would fall to the page, so it goes to the row that took over the tab stop.
   const focusInList = useRef(false);
@@ -110,7 +107,7 @@ export function HomeScreen() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [openDialog]);
+  }, [online, openDialog]);
   // Arrow keys walk the project rows, which share one tab stop.
   const onListKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
     const index = rows.findIndex((p) => p.id === tabStop);
@@ -157,7 +154,7 @@ export function HomeScreen() {
     return (
       <li key={p.id}>
         <button type="button" className="home-recent-item" data-home-recent={p.id} data-browser-copy={fromBrowser || undefined}
-          tabIndex={p.id === tabStop ? 0 : -1} aria-pressed={p.id === tabStop} onClick={() => setCursor(p.id)}
+          tabIndex={p.id === tabStop ? 0 : -1} aria-pressed={p.id === selected?.id} onClick={() => setCursor(p.id)}
           aria-label={t('shell.home.rowLabel', { name: p.name, details: [hint, fromBrowser ? browserKindLabel(p.id) : '', savedOn].filter(Boolean).join(' · ') })}>
           <Icon name="layout" size={20} className="home-project-icon" />
           <span className="home-project-copy">
@@ -182,7 +179,7 @@ export function HomeScreen() {
       </div>
       {showAll && (
         <div className="home-search" data-home-search>
-          <SearchField label={t('shell.home.search')} placeholder={t('shell.home.searchPlaceholder')} value={query} onChange={(value) => { setQuery(value); setVisible(ALL_STEP); }} />
+          <SearchField label={t('shell.home.search')} placeholder={t('shell.home.searchPlaceholder')} value={query} onChange={(value) => { setCursor(null); setQuery(value); setVisible(ALL_STEP); }} />
         </div>
       )}
       {rows.length > 0 ? (
@@ -215,41 +212,22 @@ export function HomeScreen() {
     </section>
   );
 
-  // Starting a project writes it to the server, so without the server those two wait; a file and the tutorial still work.
-  const needsServer = !online;
   const startSection = (
     <section className="home-section" aria-labelledby="home-start" data-home-section="start">
       <div className="home-section-head">
         <h2 id="home-start">{t('shell.home.start')}</h2>
-        {/* With nothing to reopen yet, the way in from a file sits here instead of beside the recent list. */}
         {firstRun && <button type="button" className="btn ghost" onClick={pickFile}><Icon name="upload" size={15} />{t('shell.home.openFile')}</button>}
       </div>
-      {firstRun ? (
-        // First run: each way in explains itself, and the tutorial is the guided path.
-        <div className="home-cards">
-          <button type="button" className="home-card" data-home-card="tutorial" onClick={openTutorial}>
-            <Icon name="play" size={20} className="home-card-icon" />
-            <span className="home-card-copy"><strong>{t('shell.tutorial.title')}</strong><span className="hint">{t('shell.tutorial.home')}</span></span>
-            <Icon name="chevron" size={16} className="home-card-arrow" />
+      <div className="home-actions">
+        {(['empty', 'example'] as const).map(start => (
+          <button key={start} type="button" className="home-start-link" data-home-action={start} data-home-card={start}
+            disabled={!online} aria-describedby={!online ? 'home-offline' : undefined}
+            onClick={() => openDialog({ kind: 'newWith', start })}>
+            <Icon name={start === 'empty' ? 'plus' : 'layout'} size={19} />
+            {t(start === 'empty' ? 'shell.home.newProject' : 'shell.home.example')}
           </button>
-          <button type="button" className="home-card" data-home-card="empty" disabled={needsServer} aria-describedby={needsServer ? 'home-offline' : undefined} onClick={() => openDialog({ kind: 'newWith', start: 'empty' })}>
-            <Icon name="plus" size={20} className="home-card-icon" />
-            <span className="home-card-copy"><strong>{t('shell.home.card.empty')}</strong><span className="hint">{t('shell.home.card.emptyHint')}</span></span>
-            <Icon name="chevron" size={16} className="home-card-arrow" />
-          </button>
-          <button type="button" className="home-card" data-home-card="example" disabled={needsServer} aria-describedby={needsServer ? 'home-offline' : undefined} onClick={() => openDialog({ kind: 'newWith', start: 'example' })}>
-            <Icon name="layout" size={20} className="home-card-icon" />
-            <span className="home-card-copy"><strong>{t('shell.home.card.reference')}</strong><span className="hint">{t('shell.home.card.referenceHint')}</span></span>
-            <Icon name="chevron" size={16} className="home-card-arrow" />
-          </button>
-        </div>
-      ) : (
-        <div className="home-actions">
-          <button type="button" className="btn" data-home-action="empty" disabled={needsServer} aria-describedby={needsServer ? 'home-offline' : undefined} onClick={() => openDialog({ kind: 'newWith', start: 'empty' })}><Icon name="plus" size={16} />{t('shell.home.newProject')}</button>
-          <button type="button" className="btn" data-home-action="example" disabled={needsServer} aria-describedby={needsServer ? 'home-offline' : undefined} onClick={() => openDialog({ kind: 'newWith', start: 'example' })}><Icon name="layout" size={16} />{t('shell.home.example')}</button>
-          <button type="button" className="btn ghost" data-home-action="tutorial" onClick={openTutorial}>{t('shell.tutorial.title')}</button>
-        </div>
-      )}
+        ))}
+      </div>
     </section>
   );
 
@@ -271,32 +249,42 @@ export function HomeScreen() {
             <div className="home-empty home-alert" role="alert">
               {/* The cause depends on connectivity: only a reachable server can say the project is gone. */}
               <p>{t('shell.loading.linkUnavailable')} {t(online ? 'shell.loading.linkMissing' : 'shell.loading.linkOffline')}</p>
-              <span className="home-alert-actions">
-                {online && <button type="button" className="btn sm" onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}>{t('shell.home.trash')}</button>}
-                <button type="button" className="btn sm ghost" onClick={pickFile}>{t('shell.home.openFile')}</button>
-              </span>
             </div>
           )}
 
-          {firstRun ? (
-            <>
-              {startSection}
-              {online && <p className="home-empty home-first-run">{t('shell.home.firstRunHint')}</p>}
-            </>
-          ) : (
-            <>
-              {recentSection}
-              {startSection}
-            </>
-          )}
-
-          <footer className="home-links">
-            <button type="button" className="btn ghost" onClick={() => openDialog({ kind: 'browser' })}><Icon name="copy" size={15} />{t('shell.home.browser')}</button>
-            {online && <button type="button" className="btn ghost" onClick={() => { void useApp.getState().refreshTrash(); openDialog({ kind: 'trash' }); }}><Icon name="trash" size={15} />{t('shell.home.trash')}</button>}
-            <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files?.[0]; if (file) openDialog({ kind: 'import', file }); e.target.value = ''; }} />
-          </footer>
+          {startSection}
+          {recentSection}
+          {firstRun && online && <p className="home-empty home-first-run">{t('shell.home.firstRunHint')}</p>}
+          <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) openDialog({ kind: 'import', file });
+            e.target.value = '';
+          }} />
         </div>
-        {(firstRun || selected) && <HomeHallPlan target={selected ?? null} inBrowser={!!selected && browserIds.has(selected.id)} fallback={open} />}
+        <aside className="home-side" aria-labelledby="home-side-title">
+          {selected ? <>
+            <div className="home-section-head">
+              <h2 id="home-side-title">{t('shell.home.plan.title')}</h2>
+              <button type="button" className="home-start-link" data-home-back onClick={() => setCursor(null)}>
+                {t('shell.tutorial.title')} <Icon name="chevron" size={15} />
+              </button>
+            </div>
+            <HomeHallPlan target={selected} inBrowser={browserIds.has(selected.id)} fallback={open} />
+          </> : <>
+            <h2 id="home-side-title">{t('shell.tutorial.title')}</h2>
+            <ol className="home-tutorial" data-home-tutorial>
+              {STEPS.map((id, index) => (
+                <li key={id}>
+                  <button type="button" data-home-step={id} onClick={() => openTutorial(index)}>
+                    <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+                    <strong>{t(`shell.tutorial.${id}.title`)}</strong>
+                    <Icon name="chevron" size={16} />
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </>}
+        </aside>
       </div>
     </main>
   );

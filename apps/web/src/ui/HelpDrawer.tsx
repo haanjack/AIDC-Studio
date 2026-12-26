@@ -21,6 +21,8 @@ interface HelpState {
   termId: string | null;
   query: string;
   domain: string;
+  tutorialStep: number;
+  setTutorialStep(step: number): void;
   openPage(tab?: 'tutorial' | 'manual' | 'page'): void;
   openTerm(id: string): void;
   close(): void;
@@ -31,6 +33,8 @@ interface HelpState {
 }
 export const useHelp = create<HelpState>((set) => ({
   open: false,
+  tutorialStep: 0,
+  setTutorialStep: tutorialStep => set({ tutorialStep }),
   tab: 'page',
   termId: null,
   query: '',
@@ -47,9 +51,9 @@ export const openHelpTerm = (id: string) => {
   useApp.getState().setAssistantOpen(false);
   useHelp.getState().openTerm(id);
 };
-export const openTutorial = () => {
+export const openTutorial = (step = 0) => {
   useApp.getState().setAssistantOpen(false);
-  useHelp.getState().openPage('tutorial');
+  useHelp.setState({ open: true, tab: 'tutorial', termId: null, tutorialStep: step });
 };
 export const toggleHelp = () => {
   const s = useHelp.getState();
@@ -94,7 +98,6 @@ function HelpDrawerBody({ page }: { page: PageId }) {
   const atHome = useApp((state) => state.atHome);
   const { t, locale } = useI18n();
   const [manualPosition, setManualPosition] = useState<ManualPosition>({ section: 'workflow', step: 0 });
-  const [tutorialStep, setTutorialStep] = useState(0);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
@@ -132,7 +135,7 @@ function HelpDrawerBody({ page }: { page: PageId }) {
         <button className="btn ghost sm" onClick={s.close} aria-label={t('shell.help.close')}>✕</button>
       </div>
       <div className="help-body" key={tab}>
-        {tab === 'tutorial' && <Tutorial step={tutorialStep} onChange={setTutorialStep} onClose={s.close} />}
+        {tab === 'tutorial' && <Tutorial step={s.tutorialStep} onChange={s.setTutorialStep} onClose={s.close} />}
         {tab === 'manual' && <UserManual locale={locale} position={manualPosition} onChange={setManualPosition} onClose={s.close} />}
         {tab === 'page' && <><PageHelpView help={help} locale={locale} onTerm={(id) => s.openTerm(id)} /><ShortcutBlock page={page} /></>}
         {tab === 'glossary' && (s.termId ? <TermDetail id={s.termId} onBack={() => s.setTermId(null)} onTerm={(id) => s.openTerm(id)} /> : <GlossaryList />)}
