@@ -42,6 +42,7 @@ try {
   await page.goto(address);
   console.log('[native] Local app loaded');
   await page.locator(`[data-home-recent="${id}"]`).click({ timeout: 45000 });
+  await page.locator('[data-home-open]').click();
   await page.locator('[data-open-analysis]').click();
   await page.waitForFunction(() => (window.__viewerStatus?.frames ?? 0) > 20 && window.__viewerStatus?.glbPending === 0);
   const settings = await page.evaluate(() => localStorage.getItem('aidc:graphics:v1'));

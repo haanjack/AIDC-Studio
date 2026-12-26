@@ -1,5 +1,6 @@
 // Only named scalar fields cross the MCP boundary. Never serialize the project, UI, session,
 // a raw worker result, free-form notes, an IP plan, or the model settings.
+import { designFields, type DesignField } from '../../../packages/core/src/planning/designHarness.ts';
 import { z } from 'zod';
 
 const text = z.string().max(512);
@@ -23,7 +24,17 @@ const parallel = z.object({
   expertMapping: z.enum(['orthogonal', 'shared']).optional(),
 });
 
+const settingValue = z.union([num, text]);
+const control = z.object({
+  setting: z.enum(Object.keys(designFields) as DesignField[]),
+  scope: z.enum(['su', 'hall', 'project', 'workload']), index: num.int().nonnegative().optional(),
+  current: settingValue, min: num.optional(), max: num.optional(), integer: flag.optional(), exclusiveMin: flag.optional(),
+  options: z.array(z.object({ value: text, rack: text.optional(), gpus: num.optional(), switchId: text.optional(),
+    template: text.optional(), topology: text.optional() })).max(64).optional(),
+});
+
 export const snapshotSchema = z.strictObject({
+  controls: z.array(control).optional(),
   project: z.object({
     name: text, analysisAt: text, unsaved: flag, halls: num, racks: num, gpus: num, itMW: num, facilityMW: num,
     designPue: nullable, errors: num, warnings: num, liquidHeatKW: num, airHeatKW: num, networkKW: num,

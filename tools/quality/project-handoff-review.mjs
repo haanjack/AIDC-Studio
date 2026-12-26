@@ -18,7 +18,8 @@ try{
  page=await desktop.firstWindow({timeout:60000});await page.waitForURL('http://127.0.0.1:*/**');const address=new URL(page.url()).origin;
  await page.evaluate(()=>{localStorage.setItem('aidc:uiLocale','en');localStorage.setItem('aidc:graphics:v1',JSON.stringify({preset:'balanced',resolution:1,adaptive:false,detailed:false,ao:true,shadows:2048}));});await page.reload();
  page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
- await page.locator(`[data-home-recent="${project.id}"]`).click({timeout:45000});await page.locator('[data-open-analysis]').click();
+ await page.locator(`[data-home-recent="${project.id}"]`).click({timeout:45000});
+  await page.locator('[data-home-open]').click();await page.locator('[data-open-analysis]').click();
  await page.waitForFunction(()=>!document.querySelector('[data-native-open]')?.disabled);await page.locator('[data-native-open]').click({timeout:90000});
  console.log('[project handoff] Preparing the actual native view without solving CFD');
  await page.waitForFunction(()=>document.querySelector('[data-native-error]')||['ready','error'].includes(document.querySelector('[data-native-view]')?.getAttribute('data-native-phase')),null,{timeout:180000});

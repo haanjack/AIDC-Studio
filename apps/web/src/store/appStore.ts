@@ -483,6 +483,14 @@ function safeLocal<T>(fn: () => T, fallback: T): T {
   }
 }
 
+// A separate CFD study may override supply air. Follow undo/redo only while it tracks the design.
+function followSupplyAir(app: AppState, previous: Project, next: Project) {
+  if (previous.cooling.supplyAirC !== next.cooling.supplyAirC &&
+      app.thermal.options.supplyAirC === previous.cooling.supplyAirC) {
+    app.setThermalOptions({ supplyAirC: next.cooling.supplyAirC });
+  }
+}
+
 function defaultThermalOptions(project: Project, hallId: string): ThermalOptions {
   const hall = project.halls.find((h) => h.id === hallId);
   const hasReturnPlenum = (hall?.ceilingPlenumHeight ?? 0) > 0;
@@ -915,6 +923,7 @@ export const useApp = create<AppState>((set, get) => ({
     // thermal state holds one status, so that run ends here — with its worker (the stash kept the job id but set "done", and
     // nothing terminated the worker afterwards).
     if (get().thermal.status === 'running' && hallThermalRestore.has(prev)) get().cancelThermal();
+    followSupplyAir(get(), project, prev);
     activateCatalog(prev);
     const thermal = withHallThermal(get().thermal, prev);
     const restored = hallThermalRestore.get(prev);
@@ -941,6 +950,7 @@ export const useApp = create<AppState>((set, get) => ({
     if (!future.length) return;
     if (storeHooks.beforeEdit && !storeHooks.beforeEdit()) return; // T8 read-only
     const next = future[0];
+    followSupplyAir(get(), project, next);
     activateCatalog(next);
     set({ project: next, past: [...past, project], future: future.slice(1), dirty: true, saveStatus: 'editing', thermal: withHallThermal(get().thermal, next) });
     if (next.halls[0] && !next.halls.some((hall) => hall.id === get().hallId)) get().setHall(next.halls[0].id);

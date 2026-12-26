@@ -467,12 +467,13 @@ const MessageView = memo(function MessageView({ m }: { m: Msg }) {
       </div>
       <div className="md"><Markdown source={numbered.text || (m.streaming ? '' : '…')} />{m.streaming && <span className="caret" />}</div>
       {m.proposal && <>
-       <p className="hint">{t('shell.assistant.review')}</p>
-       <button type="button" className="btn primary" data-apply-su-draft onClick={() => {
+       <p className="hint">{t('projectEdit' in m.proposal && m.proposal.projectEdit ? 'shell.assistant.projectReview' : 'shell.assistant.review')}</p>
+       <button type="button" className="btn primary" data-apply-su-draft={'change' in m.proposal || !m.proposal.projectEdit || undefined}
+        data-apply-setting={'edit' in m.proposal || undefined} onClick={() => {
         if (!m.proposal) return;
         const result = applyProposal(m.proposal);
         useAssistant.getState().patch(m.id, { proposal: undefined, text: m.text + '\n\n' + result });
-      }}>{t('shell.assistant.apply')}</button>
+      }}>{t('projectEdit' in m.proposal && m.proposal.projectEdit ? 'shell.assistant.applySetting' : 'shell.assistant.apply')}</button>
       </>}
       {m.error && <div className="hint" style={{ color: 'var(--critical)' }}>{t('shell.assistant.error', { message: m.error })}</div>}
       {!m.streaming && numbered.order.length > 0 && (

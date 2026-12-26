@@ -62,7 +62,7 @@ describe('home screen', () => {
     expect(sections(container)).toEqual(['recent', 'start']);
     expect(rows(container)).toHaveLength(4);
     expect(container.querySelector('[data-home-all]')).toBeNull();
-    expect([...container.querySelectorAll('.btn.primary')].map((b) => b.textContent)).toEqual(['New project…']);
+    expect([...container.querySelectorAll('.btn.primary')].map((b) => b.textContent)).toEqual(['Open']);
     expect(container.querySelectorAll('.home-card')).toHaveLength(0);
     expect([...container.querySelectorAll('[data-home-action]')].map((b) => b.getAttribute('data-home-action'))).toEqual(['empty', 'example', 'tutorial']);
     // a row says what an engineer scans it for, and leaves out a zero count
@@ -128,7 +128,7 @@ describe('home screen', () => {
     const [first, second, third, fourth] = [...container.querySelectorAll<HTMLButtonElement>('.home-recent-item')];
     expect(container.querySelector('.home-recent')?.getAttribute('aria-label')).toBe('4 projects');
     // newest saved first: the fixture dates rise with the number
-    expect(first.getAttribute('aria-label')).toMatch(/^Open Project 04 — 1 hall · IT limit 16 MW · Client A · Campus · Kim · /);
+    expect(first.getAttribute('aria-label')).toMatch(/^Preview Project 04 — 1 hall · IT limit 16 MW · Client A · Campus · Kim · /);
     expect([first, second, third, fourth].map((row) => row.tabIndex)).toEqual([0, -1, -1, -1]);
     fireEvent.keyDown(first, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(second);
@@ -153,7 +153,7 @@ describe('home screen', () => {
     const row = container.querySelector<HTMLButtonElement>('[data-home-recent="b1"]')!;
     expect(row.querySelector('.home-badge')?.textContent).toBe('Only in this browser');
     expect(row.querySelector('.hint')?.textContent).toBe('1 hall · 8 accelerators');
-    expect(row.getAttribute('aria-label')).toMatch(/^Open Browser only — 1 hall · 8 accelerators · Only in this browser · /);
+    expect(row.getAttribute('aria-label')).toMatch(/^Preview Browser only — 1 hall · 8 accelerators · Only in this browser · /);
     for (const action of ['empty', 'example']) {
       const button = container.querySelector<HTMLButtonElement>(`[data-home-action="${action}"]`)!;
       expect(button.disabled).toBe(true);
@@ -193,6 +193,24 @@ describe('home screen', () => {
 
 // The hall plan beside the list: the 2D view's scene and palette, drawn small.
 describe('home hall plan', () => {
+  it('selects the matching plan without opening until Open is pressed', async () => {
+    const openProject = vi.fn();
+    const a = { ...item(1), id: 'selected-a' }, b = { ...item(2), id: 'selected-b' };
+    vi.mocked(api.getProject).mockImplementation(async id => ({ ...initialState.project, id }));
+    useApp.setState({ projects: [a, b], openProject });
+    const { container } = render(<HomeScreen />);
+    const row = container.querySelector('[data-home-recent="selected-a"]')!;
+    const open = container.querySelector('[data-home-open]');
+    fireEvent.click(row);
+    expect(container.querySelectorAll('[data-home-open]')).toHaveLength(1);
+    expect(container.querySelector('[data-home-open]')).toBe(open);
+    expect(row.getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => expect(container.querySelector('[data-home-plan="selected-a"]')).not.toBeNull());
+    expect(openProject).not.toHaveBeenCalled();
+    fireEvent.click(container.querySelector('[data-home-open="selected-a"]')!);
+    expect(openProject).toHaveBeenCalledWith(a.id, { name: a.name });
+  });
+
   const settle = async () => { for (let i = 0; i < 6; i++) await new Promise<void>((resolve) => setTimeout(resolve, 30)); };
 
   it('a first run shows the example hall that sits under the start screen, and says it is an example', async () => {

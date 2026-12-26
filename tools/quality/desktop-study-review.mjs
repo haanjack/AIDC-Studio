@@ -48,7 +48,10 @@ async function start() {
   assert.ok(report.runtime.packaged);
   const recent = el('[data-home-recent="' + id + '"]');
   await recent.or(el('[data-quick-find]')).first().waitFor();
-  if (await recent.isVisible()) await recent.click();
+  if (await recent.isVisible()) {
+    await recent.click();
+    await el('[data-home-open]').click();
+  }
   await ready();
   assert.equal(await page.evaluate(() => window.__aidcApp.getState().project.id), id);
   await desktop.evaluate(({ BrowserWindow }) => {

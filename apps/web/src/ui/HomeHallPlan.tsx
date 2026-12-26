@@ -107,7 +107,7 @@ export function HomeHallPlan({ target, inBrowser, fallback }: { target: ProjectL
   // null target = a first run: the example hall that sits under the start screen stands in, and is labelled as an example.
   const key = target ? `${target.id}:${target.savedAt ?? target.updatedAt}` : 'example';
   const cacheKey = `${key}|${theme}|${locale}|${libraryVersion}`;
-  // The last plan settled on, by the key it answers. `drawn: null` = the project at the top of the list has nothing to draw.
+  // The last plan settled on, by the key it answers. `drawn: null` = the selected project has nothing to draw.
   const [settled, setSettled] = useState<{ cacheKey: string; drawn: DrawnPlan | null } | null>(() => {
     const drawn = plans.get(cacheKey);
     return drawn ? { cacheKey, drawn } : null;
@@ -151,10 +151,10 @@ export function HomeHallPlan({ target, inBrowser, fallback }: { target: ProjectL
   // A window without room for the frame gets no frame at all (the CSS rule of `.home-plan` says the same).
   if (!shown) return null;
   const current = settled?.cacheKey === cacheKey ? settled : null;
-  // The project at the top of the list could not be read, or has no hall: there is nothing to stand beside the list.
+  // The selected project could not be read, or has no hall: there is nothing to stand beside the list.
   if (current && !current.drawn) return null;
-  // While the next plan is being read, the frame keeps the one that was there, with its own caption.
-  const drawn = current ? current.drawn : settled?.drawn ?? null;
+  // Never pair a newly selected project with a previous floor plan.
+  const drawn = current?.drawn;
   const loading = !current;
   return (
     <figure className="home-plan" data-home-plan={drawn?.id} data-home-plan-state={loading ? 'loading' : 'drawn'} data-home-plan-items={drawn?.count} aria-busy={loading || undefined}>

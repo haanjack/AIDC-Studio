@@ -138,7 +138,7 @@ it('previews only the selected published SU, checks grouping and never writes to
 it('runs all eight read-only tools on stdio, checks scope, pagination, expiry and revocation', async () => {
   const file = await connect();
   const tools = (await client.listTools()).tools;
-  expect(tools).toHaveLength(8);
+  expect(tools).toHaveLength(9);
   expect(tools.every(tool => tool.annotations?.readOnlyHint && !tool.annotations.destructiveHint)).toBe(true);
   expect((await call()).isError).toBe(true);
   const grant = await publish();
@@ -220,4 +220,21 @@ it('fails closed on damaged permanent data and lets the owner discard it', async
   expect(await status()).toMatchObject({ share: null, restoreFailed: true });
   await stop('saved');
   expect(await readdir(privateDir)).toEqual([]);
+});
+
+it('previews the same scoped change via natural language and structured MCP input', async () => {
+  await connect();
+  const controls = [{ setting: 'itPowerBudgetKW', current: 950, scope: 'hall', min: 0 }];
+  const r = await app.inject({ method: 'PUT', url: '/api/mcp', payload: { snapshot: { ...snapshot, controls } } });
+  const snapshotId = r.json().share.id;
+  const preview = async (args: object) => (await call('aidc_preview_setting', { snapshotId, ...args })).structuredContent;
+  const result = await preview({ request: 'IT 전력 예산을 1.5MW로 설정해줘' });
+  expect(result).toMatchObject({ status: 'preview', before: 950, after: 1500, applied: false, simulationRun: false });
+  const both = { request: 'Set IT budget to 1.5 MW', setting: 'itPowerBudgetKW', value: 1500 };
+  expect(await preview(both)).toEqual(result);
+  expect(await preview({ ...both, value: 150 })).toMatchObject({ status: 'clarify' });
+  expect(await preview({ setting: 'itPowerBudgetKW', value: 1500 })).toEqual(result);
+  expect(await preview({ setting: 'itPowerBudgetKW', value: -10 })).toMatchObject({ status: 'invalid' });
+  expect(await preview({ request: 'Set GPU to H100' })).toMatchObject({ status: 'unavailable' });
+  expect(await preview({ request: 'Set power budget to 950 kW' })).toMatchObject({ status: 'unchanged' });
 });

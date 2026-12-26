@@ -103,6 +103,7 @@ try {
   page.on('pageerror', error => errors.push(String(error)));
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
   await page.locator(`[data-home-recent="${project.id}"]`).click({ timeout: 45000 });
+  await page.locator('[data-home-open]').click();
   await page.locator('[data-nav-page="cooling"]').click();
   const cfd = page.locator('.section').filter({ has: page.locator('[data-cfd-run]') });
   await cfd.getByRole('radio', { name: '0.5 m', exact: true }).click();

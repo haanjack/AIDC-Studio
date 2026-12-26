@@ -1,3 +1,4 @@
+import { designFields, parseDesignEdit, previewDesignEdit, type DesignField } from '../../../packages/core/src/planning/designHarness.ts';
 // Standalone Node/Electron entry point. stdout belongs exclusively to MCP.
 import { readFile } from 'node:fs/promises';
 import { McpServer } from '@modelcontextprotocol/server';
@@ -52,6 +53,7 @@ server.registerTool('aidc_design', {
 }, () => read(undefined, s => ({
   projectTotals: s.project, hall: s.hall, equipmentCount: s.equipment.length, workloadCount: s.workloads.length,
   fabricCount: s.fabrics.length, hallCableBundles: s.links.length,
+  settings: s.controls?.map(({setting, scope, index, current}) => ({setting, scope, index, current})),
   available: { projectEnergy: !!s.energy, hallHydraulics: !!s.hydraulics, hallThermal: !!s.thermal },
 })));
 
@@ -85,6 +87,29 @@ server.registerTool('aidc_preview_su_change', {
   } catch (e) {
     return { status: 'invalid', unitIndex, reason: (e as Error).message, applied: false };
   }
+}));
+
+server.registerTool('aidc_preview_setting', {
+  description: 'Preview one GPU model, scale-out network, power, cooling or inference change. Pass the original English or Korean request, or an explicit setting and value in the named units. For multiple targets use zero-based index within published SU plans or hall workloads. Return reviewCommand for manual confirmation in the app. Never report edits or recalculation as completed.',
+  inputSchema: z.strictObject({
+    snapshotId: page.snapshotId,
+    request: z.string().trim().min(1).max(240).optional(),
+    setting: z.enum(Object.keys(designFields) as DesignField[]).optional(),
+    value: z.union([z.string().max(80), z.number().finite()]).optional(),
+    index: z.number().int().nonnegative().optional(),
+  }), annotations,
+}, args => read(args.snapshotId, s => {
+  const flags = { applied: false, simulationRun: false };
+  if (!s.controls) return { ...flags, status: 'refresh-snapshot' };
+  const edit = args.request
+    ? parseDesignEdit(args.request)
+    : args.setting && args.value != null && { setting: args.setting, value: args.value, index: args.index };
+  if (!edit || edit === 'clarify' || (args.setting != null && edit.setting !== args.setting)
+    || (args.value != null && edit.value !== args.value) || (args.index != null && edit.index != null && args.index !== edit.index)) {
+    return { ...flags, status: 'clarify' };
+  }
+  const result = previewDesignEdit(s.controls, { ...edit, index: edit.index ?? args.index });
+  return { ...flags, ...result, installedHallGpus: s.hall.gpuCount };
 }));
 
 server.registerTool('aidc_equipment', {

@@ -76,7 +76,8 @@ export function HomeScreen() {
   const filtered = useMemo(() => (q ? all.filter((p) => p.name.toLowerCase().includes(q) || (p.savedBy ?? '').toLowerCase().includes(q)) : all), [all, q]);
   const rows = showAll ? filtered.slice(0, visible) : all.slice(0, recentLimit);
   const more = showAll ? filtered.length - rows.length : total - rows.length;
-  const tabStop = rows.some((p) => p.id === cursor) ? cursor : rows[0]?.id;
+  const selected = rows.find(p => p.id === cursor) ?? rows[0];
+  const tabStop = selected?.id;
   // A row can leave the list while it holds the focus: the window got shorter, or the list was read again. The focus
   // would fall to the page, so it goes to the row that took over the tab stop.
   const focusInList = useRef(false);
@@ -156,7 +157,7 @@ export function HomeScreen() {
     return (
       <li key={p.id}>
         <button type="button" className="home-recent-item" data-home-recent={p.id} data-browser-copy={fromBrowser || undefined}
-          tabIndex={p.id === tabStop ? 0 : -1} onClick={() => void openProject(p.id, { name: p.name })}
+          tabIndex={p.id === tabStop ? 0 : -1} aria-pressed={p.id === tabStop} onClick={() => setCursor(p.id)}
           aria-label={t('shell.home.rowLabel', { name: p.name, details: [hint, fromBrowser ? browserKindLabel(p.id) : '', savedOn].filter(Boolean).join(' · ') })}>
           <Icon name="layout" size={20} className="home-project-icon" />
           <span className="home-project-copy">
@@ -164,7 +165,6 @@ export function HomeScreen() {
             <span className="hint" aria-hidden="true">{hint}</span>
           </span>
           <time className="home-project-date" dateTime={p.savedAt ?? p.updatedAt} title={savedOn} aria-hidden="true">{ago(p.savedAt ?? p.updatedAt)}</time>
-          <Icon name="chevron" size={16} className="home-card-arrow" />
         </button>
       </li>
     );
@@ -205,6 +205,13 @@ export function HomeScreen() {
       ) : (
         <p className="home-empty" role="status">{t('shell.home.searchEmpty', { q })}</p>
       )}
+      <div className="home-open">
+        <strong id="home-selected">{selected?.name}</strong>
+        <button type="button" className="btn primary" data-home-open={selected?.id ?? ''} disabled={!selected}
+          aria-describedby="home-selected" onClick={() => selected && void openProject(selected.id, { name: selected.name })}>
+          {t('shell.home.open')}
+        </button>
+      </div>
     </section>
   );
 
@@ -237,9 +244,8 @@ export function HomeScreen() {
           </button>
         </div>
       ) : (
-        // Returning: one row, one filled button — the recent projects above are what this screen is for.
         <div className="home-actions">
-          <button type="button" className="btn primary" data-home-action="empty" disabled={needsServer} aria-describedby={needsServer ? 'home-offline' : undefined} onClick={() => openDialog({ kind: 'newWith', start: 'empty' })}><Icon name="plus" size={16} />{t('shell.home.newProject')}</button>
+          <button type="button" className="btn" data-home-action="empty" disabled={needsServer} aria-describedby={needsServer ? 'home-offline' : undefined} onClick={() => openDialog({ kind: 'newWith', start: 'empty' })}><Icon name="plus" size={16} />{t('shell.home.newProject')}</button>
           <button type="button" className="btn" data-home-action="example" disabled={needsServer} aria-describedby={needsServer ? 'home-offline' : undefined} onClick={() => openDialog({ kind: 'newWith', start: 'example' })}><Icon name="layout" size={16} />{t('shell.home.example')}</button>
           <button type="button" className="btn ghost" data-home-action="tutorial" onClick={openTutorial}>{t('shell.tutorial.title')}</button>
         </div>
@@ -290,8 +296,7 @@ export function HomeScreen() {
             <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const file = e.target.files?.[0]; if (file) openDialog({ kind: 'import', file }); e.target.value = ''; }} />
           </footer>
         </div>
-        {/* The product's own artefact beside the list: the plan of the hall that was opened last (the example hall on a first run). */}
-        <HomeHallPlan target={rows[0] ?? null} inBrowser={rows[0] ? browserIds.has(rows[0].id) : false} fallback={open} />
+        {(firstRun || selected) && <HomeHallPlan target={selected ?? null} inBrowser={!!selected && browserIds.has(selected.id)} fallback={open} />}
       </div>
     </main>
   );

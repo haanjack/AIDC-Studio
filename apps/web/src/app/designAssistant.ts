@@ -1,11 +1,14 @@
-import { designRequest, suIntentCandidate, changeSuQuantity, previewSuChange, type SuChange as Change, findCatalogItem, scalableUnitLayout, SU_LIMITS, validSuQuantity, type ScalableUnitPlan } from '@aidc/core';
+import { commitSetting, designControls, hallJobs } from './designControls.ts';
+import { selectSuPlatform } from './computePlatforms.ts';
+import { designFields, parseDesignEdit, previewDesignEdit, type DesignEdit, designRequest, suIntentCandidate, changeSuQuantity, previewSuChange, type SuChange as Change, findCatalogItem, scalableUnitLayout, SU_LIMITS, validSuQuantity, type ScalableUnitPlan } from '@aidc/core';
 import { storeHooks, useApp, type AppState } from '../store/appStore.ts';
 import { formatNumber, translate, type TParams } from '../i18n/index.ts';
 import { currentStudies } from './mcp.ts';
 import { activeSuDraft, currentSuPlan, editSuPlan } from './suDraft.ts';
-import { suSummary } from './suSummary.ts';
+import { hallUnitPlans, suSummary } from './suSummary.ts';
 
-export interface Proposal {
+export type Proposal = UnitProposal | { source: string; edit: DesignEdit; projectEdit: boolean };
+interface UnitProposal {
   source: string;
   change: Change;
 }
@@ -68,7 +71,65 @@ function unitAnswer(app: AppState, edit: {change: Change | undefined} | undefine
   };
 }
 
-export function applyProposal({ source, change }: Proposal) {
+const revisions = new WeakMap<AppState['project'], number>();
+let revision = 0;
+function settingPreview(app: AppState, edit: DesignEdit) {
+  const plan = edit.setting === 'gpu' ? currentSuPlan(app) : undefined;
+  const controls = designControls(app, plan ? [plan] : []);
+  if (plan) {
+    const plans = hallUnitPlans(app.project, app.hallId);
+    const control = controls.find(c => c.setting === 'gpu');
+    if (control) control.index = plans.length ? plans.findIndex(p => p.id === plan.id) : 0;
+  }
+  const result = previewDesignEdit(controls, edit);
+  if (!revisions.has(app.project)) revisions.set(app.project, ++revision);
+  const source = JSON.stringify([revisions.get(app.project), app.hallId, app.libraryVersion, plan, result]);
+  return { result, source, plan };
+}
+
+function settingAnswer(app: AppState, edit: DesignEdit | 'clarify'): Answer {
+  const ko = app.uiLocale === 'ko';
+  if (locked(app)) return { text: translate(app.uiLocale, 'shell.assistant.locked') };
+  if (edit === 'clarify') return { text: translate(app.uiLocale, 'shell.assistant.single') };
+  if (edit.setting === 'gpu' && ambiguous(app)) return { text: translate(app.uiLocale, 'shell.assistant.choose') };
+  const { result: r, source, plan } = settingPreview(app, edit);
+  const [en, kr, unit] = designFields[edit.setting];
+  const label = ko ? kr : en;
+  if (r.status === 'select-target') return { text: translate(app.uiLocale, 'shell.assistant.pickJob') };
+  if (r.status !== 'preview' && r.status !== 'unchanged' && r.status !== 'invalid') return { text: label + ' · ' + translate(app.uiLocale, 'shell.assistant.unavailable') };
+  if (r.status === 'invalid') {
+    const range = [r.min != null && (r.exclusiveMin ? '> ' : '≥ ') + r.min, r.max != null && '≤ ' + r.max, unit, r.integer && translate(app.uiLocale, 'shell.assistant.integer')].filter(Boolean).join(' ');
+    return { text: label + ' · ' + (r.choices?.join(', ') ?? range) };
+  }
+  const target = plan?.name ?? (r.scope === 'hall' ? app.project.halls.find(h => h.id === app.hallId)!.name :
+    r.scope === 'workload' ? '#' + (r.index! + 1) + ' ' + hallJobs(app)[r.index!].job.name : app.project.name);
+  const context = plainName(target) + ' · ' + label;
+  if (r.status === 'unchanged') return { text: context + ' · ' + translate(app.uiLocale, 'shell.assistant.same') };
+  const value = (v: number | string) => v + (unit ? ' ' + unit : '');
+  const details = [r.option?.rack, r.option?.gpus && r.option.gpus + ' GPU', r.option?.template, r.option?.topology,
+    r.option?.switchId, edit.setting === 'fabric' && translate(app.uiLocale, 'shell.assistant.switchReset')].filter(Boolean).join(' · ');
+  return { text: context + '\n\n**' + value(r.before) + ' → ' + value(r.after) + '**' + (details ? '\n\n' + details : ''),
+    proposal: { source, edit: { ...edit, index: r.index }, projectEdit: !plan } };
+}
+
+export function applyProposal(proposal: Proposal) {
+  if ('change' in proposal) return applyUnit(proposal);
+  const app = useApp.getState();
+  if (locked(app)) return translate(app.uiLocale, 'shell.assistant.locked');
+  if (app.atHome || app.projectLoading || (proposal.edit.setting === 'gpu' && ambiguous(app))) return translate(app.uiLocale, 'shell.assistant.stale');
+  try {
+    const { result, source, plan } = settingPreview(app, proposal.edit);
+    if (source !== proposal.source || result.status !== 'preview') return translate(app.uiLocale, 'shell.assistant.stale');
+    if (!plan) return commitSetting(app, proposal.edit) ? translate(app.uiLocale, 'shell.assistant.settingApplied') : translate(app.uiLocale, 'shell.assistant.stale');
+    const next = selectSuPlatform(app.project, plan, result.option!.rack!);
+    scalableUnitLayout(app.project, next);
+    app.setPage('architecture');
+    editSuPlan(next);
+    return translate(app.uiLocale, 'shell.assistant.applied');
+  } catch { return translate(app.uiLocale, 'shell.assistant.stale'); }
+}
+
+function applyUnit({ source, change }: UnitProposal) {
   const app = useApp.getState();
   const t = (key: string) => translate(app.uiLocale, 'shell.assistant.' + key);
   if (locked(app)) return t('locked');
@@ -94,6 +155,7 @@ export function applyProposal({ source, change }: Proposal) {
 /** A classifier can confirm a candidate, never supply a new change or apply it. */
 export function draftIntent(app: AppState, question: string) {
   if (app.atHome || app.projectLoading || locked(app) || ambiguous(app)) return;
+  if (parseDesignEdit(question)) return;
   const direct = designRequest(question);
   if (direct && (direct.kind !== 'edit' || direct.change)) return;
   const candidate = suIntentCandidate(question);
@@ -115,6 +177,11 @@ export function draftIntent(app: AppState, question: string) {
 // and comparisons still go to help or to the configured model.
 export function designAnswer(app: AppState, question: string): Answer | undefined {
   if (app.atHome || app.projectLoading || !app.project.halls.some(h => h.id === app.hallId)) return;
+  const edit = parseDesignEdit(question);
+  if (edit) {
+    try { return settingAnswer(app, edit); }
+    catch { return { text: translate(app.uiLocale, 'shell.assistant.missing') }; }
+  }
   const request = designRequest(question);
   if (!request) return;
   const t = (key: string, params?: TParams) => translate(app.uiLocale, 'shell.assistant.' + key, params);

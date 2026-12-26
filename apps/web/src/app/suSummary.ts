@@ -18,6 +18,17 @@ export function suSummary(plan: ScalableUnitPlan) {
 
 // Share project definitions, never the transient contents of the SU editor.
 // A derived grouping is meaningful only if it accounts for all installed primary racks.
+export function hallUnitPlans(project: Project, hallId: string): ScalableUnitPlan[] {
+  const saved = project.scalableUnits?.filter(p => p.hallId === hallId);
+  if (saved?.length) return saved;
+  const racks = project.equipment.filter(e => e.hallId === hallId && typeof e.meta?.computeSlot !== 'string' &&
+    findCatalogItem(e.catalogId)?.category === 'gpu-rack');
+  if (!racks.length) return [];
+  const plan = scalableUnitDraft(project, hallId);
+  if (racks.length !== plan.computeRacks * plan.count || racks.some(e => e.catalogId !== plan.platformId)) return [];
+  return [plan];
+}
+
 export function hallUnitSummaries(project: Project, hallId: string) {
   const share = (plan: ScalableUnitPlan) => {
     const summary = suSummary(plan);
@@ -25,12 +36,7 @@ export function hallUnitSummaries(project: Project, hallId: string) {
     try { return { ...summary, rules: suPreviewRules(project, plan) }; }
     catch { return summary; }
   };
-  const saved = project.scalableUnits?.filter(p => p.hallId === hallId);
-  if (saved?.length) return saved.map(plan => ({ source: 'definition' as const, ...share(plan) }));
-  const racks = project.equipment.filter(e => e.hallId === hallId && typeof e.meta?.computeSlot !== 'string' &&
-    findCatalogItem(e.catalogId)?.category === 'gpu-rack');
-  if (!racks.length) return [];
-  const plan = scalableUnitDraft(project, hallId);
-  if (racks.length !== plan.computeRacks * plan.count || racks.some(e => e.catalogId !== plan.platformId)) return [];
-  return [{ source: 'derived' as const, ...share(plan) }];
+  return hallUnitPlans(project, hallId).map(plan => ({
+    source: project.scalableUnits?.includes(plan) ? 'definition' as const : 'derived' as const, ...share(plan),
+  }));
 }

@@ -35,6 +35,7 @@ try {
   page.on('pageerror', error => errors.push(String(error)));
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
   await page.locator(`[data-home-recent="${project.id}"]`).click({ timeout: 45000 });
+  await page.locator('[data-home-open]').click();
   await page.locator('[data-open-analysis]').click();
   await page.waitForFunction(() => !document.querySelector('[data-native-open]')?.disabled);
   await page.locator('[data-native-quality]').selectOption('high');

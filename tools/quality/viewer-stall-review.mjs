@@ -77,6 +77,7 @@ try {
   });
   await page.goto(address);
   await page.locator(`[data-home-recent="${id}"]`).click({ timeout: 45_000 });
+  await page.locator('[data-home-open]').click();
   const frames = () => page.evaluate(() => window.__viewerStatus?.frames ?? -1);
   /** Watches a phase: until the view has drawn three more frames, then for ${WATCH_MS} longer. Tells what the GL calls took. */
   const measure = async label => {

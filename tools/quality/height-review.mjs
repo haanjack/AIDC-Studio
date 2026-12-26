@@ -22,6 +22,7 @@ try{
   await page.evaluate(()=>localStorage.setItem('aidc:uiLocale','en'));await page.reload();
   page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.locator(`[data-home-recent="${project.id}"]`).click({timeout:45000});
+  await page.locator('[data-home-open]').click();
   await page.locator('[data-nav-page="site"]').click();
   await page.locator('[data-hall-height]').waitFor();
   const heights=[];

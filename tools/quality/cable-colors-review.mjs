@@ -50,6 +50,7 @@ try {
   });
   await page.goto(address);
   await page.locator(`[data-home-recent="${id}"]`).click({ timeout: 45_000 });
+  await page.locator('[data-home-open]').click();
   await page.locator('[data-open-analysis]').click();
   console.log('[colours] Opened real project view');
   const cables = page.locator('[data-analysis-window] [data-overlay="cables"]');
@@ -120,7 +121,10 @@ try {
   assert.deepEqual(saved.network, project.network);
   await page.reload();
   const recent = page.locator(`[data-home-recent="${id}"]`);
-  if (await recent.isVisible()) await recent.click();
+  if (await recent.isVisible()) {
+    await recent.click();
+    await page.locator('[data-home-open]').click();
+  }
   await page.locator('[data-settings-button]').first().click();
   await page.locator('[data-settings-tab="colors"]').click();
   await page.locator('[data-cable-color-scope]').selectOption(hallId);

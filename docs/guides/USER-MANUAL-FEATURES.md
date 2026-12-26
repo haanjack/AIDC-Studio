@@ -157,6 +157,22 @@ Open a project and ask the assistant “Show current output throughput” or “
 
 With a model on this computer or LAN, you can also type “Let’s go with four scalable units.” If you leave the model blank, the app prefers `muse-glimmer` when listed and otherwise picks the first model. **Request interpreted** uses only the sentence you just typed. The app shows a proposal only when the model agrees with the field and quantity the app found. Specify the final quantity for increases and decreases.
 
+## Change a design setting
+
+Select a recent project to preview its floor plan. Click **Open** below the list to enter the selected project.
+
+Ask the assistant for one new value at a time, in English or Korean.
+
+- “Set GPU to H100” — select the SU first. Review the rack and placement template, then choose **Apply to SU draft**. Save and place the draft separately.
+- “Set the network to RoCE 800G” — changes the scale-out fabric and switch. Spine and load balancing return to defaults.
+- “Set IT budget to 1.5 MW” — targets the current hall. Battery runtime and power factor apply across the project.
+- “Set supply air to 21°C” — changes project cooling. You can also set TCS supply and FWS supply and return temperatures.
+- “Set Workload #1 TTFT to 900 ms” — targets an inference workload in this hall. You can also change TPOT, request rate, input or output length and P/D serving mode.
+
+Review the old and new values before clicking **Apply to project**. Request a new preview if the design changes.
+
+MCP clients can read `settings` and `snapshotId` from `aidc_design` and pass the request to `aidc_preview_setting`. To apply a read-only preview, paste its `reviewCommand` into the app assistant in the same hall.
+
 ## Local MCP
 
 Use ChatGPT desktop or Claude Desktop to read AIDC Studio designs and study results. Open **Preferences → MCP sharing** in the lower left. Run the desktop edition or local Node server on the same computer as your AI client. Remote and container hosts are unsupported.

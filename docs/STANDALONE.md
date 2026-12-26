@@ -102,6 +102,12 @@ The Ollama shortcut checks the local server on port `11434` or the port in a loo
 
 [Local MCP](guides/USER-MANUAL-FEATURES.md#local-mcp) runs on the desktop or a local Node.js 24 installation. Launch the client on the same computer, under the same OS account. Keep `/api/mcp` off reverse proxies. The client starts a stdio process which reads only the published fields through an authenticated loopback connection. No AIDC server key is needed in the client config. The temporary locator and any explicitly persistent copy live under `mcp` in the desktop profile or `~/.aidc-studio/mcp` for Node, keyed to the project directory. Keep this location private. Stop persistent sharing before moving the project directory or deleting the original design.
 
+### Preview design settings over MCP
+
+Read `settings` and `snapshotId` from `aidc_design`. Call `aidc_preview_setting` with the snapshot ID and either a single English or Korean `request` such as “Set IT budget to 1.5 MW” or a structured pair such as `"setting": "itPowerBudgetKW", "value": 1500`. For multiple targets pass the zero-based `index` listed in the snapshot. Natural-language commands number workloads and SUs starting at 1. Refresh older snapshots without settings.
+
+The tool returns a preview without writing or running simulations. Select the same hall and SU in the editor and submit `reviewCommand` to review current values before applying. GPU model changes go to the SU draft.
+
 ### Preview SU changes over MCP
 
 Call `aidc_design` first. Select a definition in `hall.scalableUnits` and pass its zero-based `unitIndex` when more than one is present. Send one absolute quantity to `aidc_preview_su_change` per call.

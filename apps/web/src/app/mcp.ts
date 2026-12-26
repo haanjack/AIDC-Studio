@@ -1,3 +1,4 @@
+import { designControls, hallJobs } from './designControls.ts';
 import { findCatalogItem } from '@aidc/core';
 import { create } from 'zustand';
 import type { McpSettingsView, McpSnapshot } from '../../../server/src/mcpSnapshot.ts';
@@ -37,9 +38,9 @@ export function projectSnapshot(app: AppState): McpSnapshot {
   const cooling = a.cooling.perHall?.find(h => h.hallId === hallId);
   const equipment = project.equipment.filter(e => e.hallId === hallId);
   const tags = new Map(equipment.map(e => [e.id, e.tag]));
-  const jobs = new Map(project.workloads.map(w => [w.id, w]));
   const { energy, hydraulics, thermal } = currentStudies(app);
   return {
+    controls: designControls(app),
     project: {
       name: project.name, analysisAt: a.generatedAt, unsaved: app.dirty,
       ...pick(a.summary, 'halls', 'racks', 'gpus', 'itMW', 'facilityMW', 'errors', 'warnings'),
@@ -69,9 +70,7 @@ export function projectSnapshot(app: AppState): McpSnapshot {
       fromRack: tags.get(l.fromId)!, toRack: tags.get(l.toId)!,
       ...pick(l, 'fabric', 'tier', 'count', 'speedGbps', 'cableTypeId', 'lengthM', 'railCounts'),
     })),
-    workloads: a.workloads.flatMap(w => {
-      const job = jobs.get(w.workloadId);
-      if (!job || (w.computeHallIds?.length ? !w.computeHallIds.includes(hallId) : project.halls.length > 1)) return [];
+    workloads: hallJobs(app).flatMap(({ result: w, job }) => {
       const i = job.inference;
       return [{
         ...pick(job, 'name', 'kind', 'presetId'),

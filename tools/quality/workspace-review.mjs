@@ -35,6 +35,7 @@ try {
   if (values.plain) await page.addInitScript(() => { window.__AIDC_VIEWER_FLAGS = { postfx: false }; });
   await page.goto(address);
   await page.locator(`[data-home-recent="${id}"]`).click({ timeout: 45_000 });
+  await page.locator('[data-home-open]').click();
   await page.locator('[data-open-analysis]').click();
   await page.locator('[data-analysis-window][open]').waitFor();
   console.log('[quality] Project 3D view opened');

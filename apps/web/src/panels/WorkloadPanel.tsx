@@ -1,3 +1,4 @@
+import { setServingMode } from '../app/designControls.ts';
 import {useWorkloadNav} from '../app/workloadNav.ts';
 import {openSimulation} from '../app/simulationNav.ts';
 import {PanelTabs} from '../ui/PanelTabs.tsx';
@@ -672,20 +673,7 @@ export function WorkloadPanel({mode='configuration'}:{mode?:'configuration'|'sim
     setSection('parameters');setAdvOpen(true);
     requestAnimationFrame(() => document.getElementById('workload-model-structure')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
-  const setInferenceServingMode = (mode: 'aggregated' | 'disaggregated') => setW((w) => {
-    const cur = w.inference;
-    if (!cur || cur.disaggregated === (mode === 'disaggregated')) return;
-    if (mode === 'disaggregated') {
-      const common = inferenceParallelismFor(cur, 'aggregated');
-      cur.prefillParallelism ??= { ...common };
-      cur.decodeParallelism ??= { ...common };
-      cur.disaggregated = true;
-    } else {
-      const decode = inferenceParallelismFor(cur, 'decode');
-      cur.parallelism ??= { ...decode };
-      cur.disaggregated = false;
-    }
-  });
+  const setInferenceServingMode = (mode: 'aggregated' | 'disaggregated') => setW(w => setServingMode(w, mode));
 
   const tr = wl?.training;
   const inf = wl?.kind === 'llm-inference' ? wl.inference : undefined;

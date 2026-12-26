@@ -74,7 +74,8 @@ try{
   await page.evaluate(fixed=>{localStorage.setItem('aidc:uiLocale','en');if(fixed)localStorage.setItem('aidc:graphics:v1',JSON.stringify({preset:'balanced',resolution:1,adaptive:false,detailed:false,ao:true,shadows:2048}));},values['fixed-preview']);await page.reload();
   page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/api/native-view/uploads')){sourceTransfer=request.postDataJSON();console.log('[viewpoints] Scene transfer bytes: '+sourceTransfer.byteLength);}});
-  await page.locator(`[data-home-recent="${project.id}"]`).click({timeout:45000});await page.locator('[data-open-analysis]').click();
+  await page.locator(`[data-home-recent="${project.id}"]`).click({timeout:45000});
+  await page.locator('[data-home-open]').click();await page.locator('[data-open-analysis]').click();
   await page.waitForFunction(()=>!document.querySelector('[data-native-open]')?.disabled);
   await page.locator('[data-native-open]').click({timeout:90000});
   console.log('[viewpoints] Actual desktop app preparing the six-rack scene');

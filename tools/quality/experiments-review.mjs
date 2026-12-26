@@ -28,6 +28,7 @@ try {
   await page.addInitScript(() => localStorage.setItem('aidc:uiLocale', 'en'));
   await page.goto(address);
   await page.locator(`[data-home-recent="${created.json().id}"]`).click({ timeout: 45_000 });
+  await page.locator('[data-home-open]').click();
   await page.locator('[data-nav-page="simulation"]').click();
   await page.getByText('Air and temperature', { exact: true }).first().click();
   const cfd = page.locator('.section').filter({ has: page.locator('[data-cfd-run]') });

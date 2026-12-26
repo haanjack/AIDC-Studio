@@ -145,3 +145,4 @@ export * from './planning/suHarness.ts';
 export * from './planning/mixedScalableUnits.ts';
 export * from './planning/scalableUnitBom.ts';
 export * from './planning/vendorSuBom.ts';
+export * from './planning/designHarness.ts';

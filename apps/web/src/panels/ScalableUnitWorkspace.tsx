@@ -5,7 +5,7 @@ import {openCatalogItem} from '../app/catalogNav.ts';
 import {activeSuDraft,editSuPlan as setPlan,useSuDraft} from '../app/suDraft.ts';
 import {useEffect,useMemo,useState} from 'react';
 import {catalogItems,findCatalogItem,findGpuReferenceForRack,findLayoutTemplate,isRackScale,saveScalableUnit,scalableUnitDraft,scalableUnitLayout,SU_LIMITS,validSuQuantity,serviceRackCount,validateVendorSuBom,type ScalableUnitPlan} from '@aidc/core';
-import {computePlacementTemplate,computePlacementTemplates} from '../app/computePlatforms.ts';
+import {selectSuPlatform,computePlacementTemplates} from '../app/computePlatforms.ts';
 import {useApp} from '../store/appStore.ts';
 import {useI18n} from '../i18n/index.ts';
 import {randomUuid} from '../app/session.ts';
@@ -53,13 +53,7 @@ export function ScalableUnitWorkspace(){
  let layout:ReturnType<typeof scalableUnitLayout>|null=null,error='';
  try{const built=scalableUnitLayout(project,plan);if(plan.vendorBom)validateVendorSuBom(plan.vendorBom);layout=built;}catch(e){error=t(`workflow.su.error.${String((e as Error).message)}`);}
  const selectPlatform = (id: string) => {
-  if (id === plan.platformId) return;
-  const template=computePlacementTemplate(id,plan.templateId,project);
-  const preferAmd=findCatalogItem(id)?.compute?.accelerator?.vendor==='AMD'&&findCatalogItem(plan.network.switchCatalogId)?.vendor==='NVIDIA';
-  const reference=project.network.scaleOut.accessPlacement==='reference'||preferAmd?findGpuReferenceForRack(id):undefined;
-  if (template) patch({platformId:id,templateId:template.id,vendorBom:undefined,
-   ...(reference?{network:{switchCatalogId:reference.scaleOutSwitchId,topology:'rail-optimized'}}:
-     preferAmd?{network:{...plan.network,switchCatalogId:'generic-roce-400'}}:{})});
+  setPlan(current => selectSuPlatform(project, current, id));
  };
  const choosePlan=(next:ScalableUnitPlan)=>{
   setPlan(structuredClone(next));
