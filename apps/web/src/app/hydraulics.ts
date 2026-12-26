@@ -4,6 +4,18 @@ import type {ViewerOverlays} from '../viewer/types.ts';
 import {isDesignOf,libraryCache,useApp} from '../store/appStore.ts';
 export const HYDRAULIC_COLOR_MODES = ['status', 'temperature', 'flow', 'pressure'] as const;
 export type HydraulicColorMode = typeof HYDRAULIC_COLOR_MODES[number];
+// A higher return temperature can carry the load even below the rack flow target.
+// Keep thermal balance separate from the operating limits in the result heading.
+export function hydraulicOutcome(result:HydraulicResult,unservedKW:number){
+ const codes=new Set(result.warnings.map(w=>w.code));
+ if(!result.converged||codes.has('thermal-not-converged'))return 'hydraulics.operatingUncertain';
+ if(result.heatKW>0&&result.totalFlowLpm<=1e-6)return 'hydraulics.noCirculation';
+ if(unservedKW>0.05)return 'hydraulics.coolingShortfall';
+ if(codes.has('thermal-limit')||codes.has('temperature')||codes.has('warm-supply'))return 'hydraulics.thermalLimit';
+ if(codes.has('low-flow')||codes.has('isolated')||codes.has('closed'))return 'hydraulics.flowShortfall';
+ if(codes.has('velocity'))return 'hydraulics.velocityLimit';
+ return 'hydraulics.heatCovered';
+}
 interface HydraulicStudyState {
  status:'idle'|'running'|'done'|'stale'|'error';result:HydraulicResult|null;error:string|null;elapsedMs:number;
  source:Project|null;sourceHallId:string;sourceLibrary:number;overlay:boolean;colorMode:HydraulicColorMode;

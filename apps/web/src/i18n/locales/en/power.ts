@@ -85,9 +85,10 @@ const power: Record<string, string> = {
   'power.load.facility': 'Facility load',
   'power.load.chartTitle': 'Facility load breakdown',
   'power.load.chartRow': 'Design facility load',
+  'power.load.nonNetworkIT': 'IT excluding network',
   'power.load.network': 'Network',
   'power.load.mech': 'Mechanical (cooling)',
-  'power.load.losses': 'Losses',
+  'power.load.losses': 'Losses and auxiliary loads',
 
   'power.infra.title': 'Power infrastructure quantities',
   'power.infra.col.item': 'Item',

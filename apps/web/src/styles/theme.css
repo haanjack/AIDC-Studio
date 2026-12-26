@@ -497,14 +497,19 @@ textarea { padding-block: 6px; resize: vertical; font-family: var(--mono); font-
 }
 
 .power-equipment .field { grid-template-columns: minmax(85px, 1fr) minmax(0, 3fr); }
+[data-power-budget] { container: power-budget / inline-size; }
+[data-power-budget] .stat :is(.label, .value, .delta) { white-space: normal; overflow-wrap: anywhere; }
+@container power-budget (max-width: 480px) {
+  [data-power-budget] .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container power-budget (max-width: 350px) {
+  [data-power-budget] .fields-2, [data-power-budget] .grid-3 { grid-template-columns: minmax(0, 1fr); }
+}
 @container power (max-width: 740px) {
   .power-load-summary .grid-4 { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .power-workspace [data-task-primary="power"] .fields-2 { grid-template-columns: minmax(0,1fr); }
 }
 @container power (max-width: 400px) {
-  [data-power-budget] .fields-2 { grid-template-columns: minmax(0, 1fr); }
-  [data-power-budget] .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  [data-power-budget] .stat .delta { white-space: normal; overflow-wrap: anywhere; }
   .power-workspace [data-task-primary="power"] .field { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
   .power-workspace [data-task-primary="power"] .power-equipment .field { grid-template-columns: minmax(0,1fr); gap: 4px; }
   .power-load-summary .stat .value { font-size: 18px; overflow-wrap: anywhere; white-space: normal; }

@@ -5,7 +5,7 @@ import { fmtPower } from '../app/format.ts';
 import { openSimulation, SIMULATION_KINDS } from '../app/simulationNav.ts';
 import { openWorkloadResults } from '../app/workloadNav.ts';
 import { useI18n, useIssueText } from '../i18n/index.ts';
-import { useApp, type PageId } from '../store/appStore.ts';
+import { isDesignOf, useApp, type PageId } from '../store/appStore.ts';
 import { Meter, StatusIcon } from '../ui/controls.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { useProjectDialog } from '../ui/ProjectMenu.tsx';
@@ -21,7 +21,7 @@ export function DataCenterOverview({ storage }: { storage: ReturnType<typeof sum
   const setPage = useApp(s => s.setPage);
   const { t, num } = useI18n();
   const { msg } = useIssueText();
-  const energy = useEnergy(s => s.status === 'done' && s.source === project ? s.result?.samples[s.index] : undefined);
+  const energy = useEnergy(s => s.status === 'done' && isDesignOf(project, s.source) ? s.result?.samples[s.index] : undefined);
   const storageGaps = useMemo(() => storageDemandGaps(project), [project, libraryVersion]);
   if (!analysis) return null;
 

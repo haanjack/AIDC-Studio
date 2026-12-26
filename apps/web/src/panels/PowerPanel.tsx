@@ -11,7 +11,7 @@ import { useApp } from '../store/appStore.ts';
 import { PowerBudgetCard } from './PowerBudgetCard.tsx';
 import { useT } from '../i18n/index.ts';
 import { catalogOptions } from '../app/derived.ts';
-import { fmt1, fmt2, fmtInt, fmtPct, fmtPower } from '../app/format.ts';
+import { fmtDesignPue, fmt1, fmt2, fmtInt, fmtPct, fmtPower } from '../app/format.ts';
 import { BarChart } from '../ui/charts.tsx';
 import { DataTable, Empty, Meter, NumberField, SelectField, Stat, Toggle } from '../ui/controls.tsx';
 import { OneLineDiagram, type OneLineNodeState } from '../ui/diagrams.tsx';
@@ -132,7 +132,7 @@ function PowerDesignPanel() {
         <div className="grid-4">
           <Stat label={<Term id="nameplate">{tr('power.load.nameplate')}</Term>} value={fmtPower(a.itNameplateKW)} delta={tr('power.load.design', { v: fmtPower(a.itDesignKW) })} />
           <Stat label={<Term id="edpp">{tr('power.load.peak')}</Term>} value={fmtPower(a.itPeakKW)} delta={tr('power.load.peakDelta')} />
-          <Stat label={tr('power.load.facility')} value={fmtPower(a.facilityKW)} delta={<><Term id="pue">PUE</Term> {analysis?.cooling.dryChwTemperatureLimit ? tr('energy.pueUnavailable') : fmt2(a.pue)}</>} />
+          <Stat label={tr('power.load.facility')} value={fmtPower(a.facilityKW)} delta={<><Term id="pue">PUE</Term> {fmtDesignPue(a, !!analysis?.cooling.dryChwTemperatureLimit)}</>} />
           <Stat label={tr('site.feeds.headroom')} value={`${fmt2(a.utilityAvailableMVA - a.utilityRequiredMVA)} MVA`}
             delta={`${tr('power.utility.reqAvail')}: ${fmt2(a.utilityRequiredMVA)} / ${fmt2(a.utilityAvailableMVA)} MVA`} />
         </div>
@@ -188,8 +188,8 @@ function PowerDesignPanel() {
           <div className="card">
             <BarChart
               title={tr('power.load.chartTitle')}
-              data={[{ label: tr('power.load.chartRow'), values: { it: a.itDesignKW, net: a.networkKW, mech: a.mechanicalKW, loss: a.lossesKW } }]}
-              series={[{ key: 'it', name: 'IT' }, { key: 'net', name: tr('power.load.network') }, { key: 'mech', name: tr('power.load.mech') }, { key: 'loss', name: tr('power.load.losses') }]}
+              data={[{ label: tr('power.load.chartRow'), values: { it: a.itDesignKW - a.networkKW, net: a.networkKW, mech: a.mechanicalKW, loss: a.lossesKW } }]}
+              series={[{ key: 'it', name: tr('power.load.nonNetworkIT') }, { key: 'net', name: tr('power.load.network') }, { key: 'mech', name: tr('power.load.mech') }, { key: 'loss', name: tr('power.load.losses') }]}
               format={(v) => fmtPower(v)}
               labelWidth={110}
               rowHeight={40}

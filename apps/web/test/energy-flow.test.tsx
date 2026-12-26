@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import { analyzeEnergy, analyzeProject, createGpuExampleProject, createNvidiaReferenceProject, defaultEnergySettings } from '@aidc/core';
 import { useApp } from '../src/store/appStore.ts';
 import { useEnergy } from '../src/app/energy.ts';
@@ -31,6 +31,16 @@ it('the study of the reference hall has a PUE at that hour', () => {
   expect(sample.loadPct).toBe(100);
   expect(sample.unremovedKW).toBeLessThan(1e-4);
   expect(sample.pue).not.toBeNull();
+});
+
+it('keeps hourly results across metadata updates and hides them on a load change', () => {
+  const { container } = render(<EnergyWorkspace />);
+  act(() => { useApp.getState().update(d => { d.locale = d.locale === 'en' ? 'ko' : 'en'; }, { history: false }); });
+  expect(useApp.getState().project).not.toBe(project);
+  expect(container.querySelector('[data-energy-results]')).toBeTruthy();
+  act(() => { useApp.getState().update(d => { d.power.diversityFactor *= 0.9; }); });
+  expect(container.querySelector('[data-energy-results]')).toBeNull();
+  expect(container.querySelector('[data-energy-stale]')).toBeTruthy();
 });
 
 it('keeps hourly variations legible under a distant site limit and shows near limits in the chart', () => {

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { DataCenterOverview } from './DataCenterOverview.tsx';
 import { useApp } from '../store/appStore.ts';
 import {summarizeStorage} from '@aidc/core';
-import { fmt2, fmtDate, fmtDuration, fmtInt, fmtMoney, fmtPower, fmtPct } from '../app/format.ts';
+import { fmtDesignPue, fmt2, fmtDate, fmtDuration, fmtInt, fmtMoney, fmtPower, fmtPct } from '../app/format.ts';
 import { itemOf } from '../app/derived.ts';
 import { Meter, Section, Stat, StatusLabel } from '../ui/controls.tsx';
 import { IssueFixes } from '../ui/IssueFixes.tsx';
@@ -55,7 +55,7 @@ export function OverviewPanel() {
 
   const s = analysis.summary;
   const p = analysis.power;
-  const pueUnavailable = !!analysis.cooling.dryChwTemperatureLimit;
+  const pueUnavailable = !!analysis.cooling.dryChwTemperatureLimit || p.itDesignKW <= 0;
   const train = analysis.workloads.find((w) => w.timeToTrainDays != null);
   const infer = analysis.workloads.find((w) => w.gpusRequired != null);
   const utilRatio = p.utilityAvailableMVA > 0 ? p.utilityRequiredMVA / p.utilityAvailableMVA : 0;
@@ -86,7 +86,7 @@ export function OverviewPanel() {
 
       <div className="grid-3" style={{ marginTop: 10 }}>
         <Stat label={t('overview.stat.itLoad')} value={`${fmt2(s.itMW)} MW`} delta={t('overview.stat.facility', { v: fmt2(s.facilityMW) })} />
-        <Stat label={<><Term id="pue">PUE</Term> {t('overview.stat.design')}</>} value={pueUnavailable ? t('energy.pueUnavailable') : fmt2(s.pue)}
+        <Stat label={<><Term id="pue">PUE</Term> {t('overview.stat.design')}</>} value={fmtDesignPue(p, pueUnavailable)}
           delta={pueUnavailable ? undefined : t('overview.stat.coolingPpue', { v: fmt2(analysis.cooling.partialPue) })} />
         <Stat label={<Term id="capex-opex">CAPEX</Term>} value={fmtMoney(s.capexUSD, project.pricing)} delta={t('overview.stat.perGpu', { v: fmtMoney(analysis.cost.usdPerGpu, project.pricing) })} />
         <Stat label={<Term id="rfs">{t('overview.stat.rfs')}</Term>} value={project.planning?.mode==='delivery'?fmtDate(s.readyForService):'—'} delta={project.planning?.mode==='delivery'?t('overview.stat.start', { date: fmtDate(project.schedule.projectStart) }):t('planning.optionalSchedule')} />

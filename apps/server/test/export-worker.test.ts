@@ -77,13 +77,16 @@ describe('the export routes', () => {
 
 describe('the export job', () => {
   it('a worker is started with the TypeScript loader this process runs under, and with tsx when it runs under none and tsx is at hand', () => {
-    const argv = workerExecArgv();
-    // under Vitest: no loader of its own, tsx a dev dependency
-    expect(argv.slice(-2)).toEqual(['--import', 'tsx']);
-    expect(argv.slice(0, -2)).toEqual(process.execArgv);
-    const saved = process.execArgv;
-    process.execArgv = ['--import', 'tsx'];
-    try { expect(workerExecArgv()).toEqual(['--import', 'tsx']); } finally { process.execArgv = saved; }
+    expect(workerExecArgv([])).toEqual(['--import', 'tsx']);
+    expect(workerExecArgv(['--import', 'tsx'])).toEqual(['--import', 'tsx']);
+    const loader = ['--require', '/dev/tsx/preflight.cjs', '--import', 'file:///dev/tsx/loader.mjs'];
+    expect(workerExecArgv(loader)).toEqual(loader);
+  });
+
+  it('keeps loader flags but drops process and test-runner options rejected by worker threads', () => {
+    expect(workerExecArgv(['--test', '--stack-trace-limit=10', '--import=tsx', '--v8-pool-size=4',
+      '--test-timeout=0', '--conditions', 'development'])).toEqual(['--import=tsx', '--conditions', 'development']);
+    expect(workerExecArgv(['--input-type=module', '--conditions=node'])).toEqual(['--conditions=node', '--import', 'tsx']);
   });
 
   const input = (project: Project) => ({ project, format: 'deploy' as const, library: null, templatesRoot: DEFAULTS.templatesRoot, modelsDir: DEFAULTS.publicAssets });

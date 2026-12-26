@@ -1,6 +1,6 @@
 import {useMemo,useRef,useState} from 'react';
 import {ENERGY_REFERENCE_IDS,dryChwTemperatureLimit,energySuTarget,findCatalogItem,linkedThermalPlant,energyCsv,energySettings,findStandard,workloadPlatform,type EnergySettings,type EnergySnapshot} from '@aidc/core';
-import {useApp} from '../store/appStore.ts';
+import {isDesignOf,useApp} from '../store/appStore.ts';
 import {useEnergy} from '../app/energy.ts';
 import {openHeatRejection} from '../app/coolingNav.ts';
 import {useI18n} from '../i18n/index.ts';
@@ -53,7 +53,7 @@ export function EnergyWorkspace(){
  }, [project, libraryVersion]);
  const skippedJobs=analysis?.workloads.filter(w=>!w.computeRackCatalogId||w.gpus<=0||w.memoryInfeasible||w.memoryOverBudget)??[];
  const wiringJobs=analysis?.workloads.filter(w=>w.gpus>0&&w.networkReadiness).length??0;
- const result=study.status==='done'&&study.source===project?study.result:null,sample=result?.samples[study.index];
+ const result=study.status==='done'&&isDesignOf(project,study.source)?study.result:null,sample=result?.samples[study.index];
  const [fullScale,setFullScale]=useState(false);
  // A site-wide supply limit can dwarf one hall's hourly load. Keep the
  // limit visible, and always draw the reference line near or over capacity.

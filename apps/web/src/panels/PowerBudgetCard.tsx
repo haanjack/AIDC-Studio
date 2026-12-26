@@ -7,8 +7,9 @@ import { libraryCache, useApp } from '../store/appStore.ts';
 import { replaceProject } from '../ui/IssueFixes.tsx';
 import type { PowerBudgetWorkerApply, PowerBudgetWorkerRequest, PowerBudgetWorkerResponse, PowerBudgetWorkerSolve } from '../workers/powerBudget.worker.ts';
 import { useT } from '../i18n/index.ts';
-import { fmt1, fmt2, fmtInt, fmtMoney, fmtPower } from '../app/format.ts';
+import { fmtDesignPue, fmt1, fmt2, fmtInt, fmtMoney, fmtPower } from '../app/format.ts';
 import { BarChart } from '../ui/charts.tsx';
+import { Icon } from '../ui/icons.tsx';
 import { NumberField, SelectField, Stat } from '../ui/controls.tsx';
 
 /**
@@ -138,6 +139,7 @@ export function PowerBudgetCard() {
     );
   const p = result?.kind === 'solved' ? result.proposal : null;
 
+  const hallWarning = p?.warnings.find(w => w.code === 'budget-limited-hall');
   return (
     <div className="card" data-power-budget>
       <h3>{tr('power.budget.title')}</h3>
@@ -178,9 +180,15 @@ export function PowerBudgetCard() {
       {p && (
         <div style={{ marginTop: 12 }}>
           <h4>{tr('power.budget.result.title')}</h4>
+          {hallWarning && (
+            <div className="issue error" role="status" data-power-budget-warning={hallWarning.code}>
+              <Icon name="error" />
+              <span className="msg">{say(hallWarning)}</span>
+            </div>
+          )}
           <div className="grid-3">
             <Stat label={tr('power.budget.result.pods')} value={fmtInt(p.pods)} delta={tr('power.budget.result.gpuRacks') + ' ' + fmtInt(p.gpuRacks)} />
-            <Stat label={tr('power.budget.result.facility')} value={fmtPower(p.facilityKW)} delta={<>PUE {fmt2(p.pue)}</>} />
+            <Stat label={tr('power.budget.result.facility')} value={fmtPower(p.facilityKW)} delta={tr('shell.topbar.designPue', { value: fmtDesignPue(p, p.pueUnavailable) })} />
             <Stat label={tr('power.budget.result.margin')} value={`${fmt2(p.marginMVA)} MVA`} delta={tr('power.budget.result.marginHint', { req: fmt2(p.utilityRequiredMVA), avail: fmt2(p.utilityAvailableMVA) })} />
             <Stat label={tr('power.budget.result.gpus')} value={fmtInt(p.gpus)} />
             <Stat label={tr('power.budget.result.capex')} value={fmtMoney(p.capexUSD, project.pricing)} />
@@ -241,7 +249,7 @@ export function PowerBudgetCard() {
             )}
             <p className="hint">{tr('power.budget.result.gpusPerMWHint')}</p>
           </div>
-          {p.warnings.map((w) => <p className="hint" key={w.code} data-power-budget-warning={w.code}>{say(w)}</p>)}
+          {p.warnings.filter(w => w !== hallWarning).map((w) => <p className="hint" key={w.code} data-power-budget-warning={w.code}>{say(w)}</p>)}
           <p className="hint">{tr('power.budget.equipmentReview')}</p>
           {!!p.equipmentChanges?.length && <ul className="hint">
             {p.equipmentChanges.map(({ catalogId, name, before, after }) => <li key={catalogId}>{name} · {fmtInt(before)} → {fmtInt(after)}</li>)}

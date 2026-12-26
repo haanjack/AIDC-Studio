@@ -2,8 +2,8 @@ import {openSimulation} from '../app/simulationNav.ts';
 import {openCoolingPlacement} from '../app/coolingNav.ts';
 import {useMemo,useState} from 'react';
 import {DEFAULT_HYDRAULIC_SETTINGS,findCatalogItem,findStandard,HYDRAULIC_REFERENCE_IDS,type HydraulicResult,type HydraulicSettings} from '@aidc/core';
-import {useApp} from '../store/appStore.ts';
-import {HYDRAULIC_COLOR_MODES,useHydraulics,type HydraulicColorMode} from '../app/hydraulics.ts';
+import {isDesignOf,useApp} from '../store/appStore.ts';
+import {HYDRAULIC_COLOR_MODES,hydraulicOutcome,useHydraulics,type HydraulicColorMode} from '../app/hydraulics.ts';
 import {useT} from '../i18n/index.ts';
 import {DataTable,NumberField,Section,SelectField,Stat,StatusLabel} from '../ui/controls.tsx';
 import {downloadText} from '../app/api.ts';
@@ -18,7 +18,7 @@ export function HydraulicsPanel(){
  const [page,setPage]=useState(0),[onlyProblems,setOnlyProblems]=useState(false);
  const [previous,setPrevious]=useState<{projectId:string;result:HydraulicResult}|null>(null);
  const settings={...DEFAULT_HYDRAULIC_SETTINGS,...project.cooling.hydraulics};
- const result=study.status==='done'&&study.source===project&&study.sourceHallId===hallId?study.result:null;
+ const result=study.status==='done'&&isDesignOf(project,study.source)&&study.sourceHallId===hallId?study.result:null;
  const cdus=useMemo(()=>project.equipment.filter(e=>e.hallId===hallId&&findCatalogItem(e.catalogId)?.category==='cdu'),[project,hallId,libraryVersion]);
  const hallEquipmentIds=new Set(project.equipment.filter(e=>e.hallId===hallId).map(e=>e.id));
  const stoppedCdus=cdus.filter(c=>settings.offlineCduIds.includes(c.id));
@@ -69,7 +69,7 @@ export function HydraulicsPanel(){
    </details>
    {result&&<div data-hydraulics-results>
     {study.origin&&<p className="hint">{t('energy.selectedOrigin',study.origin)}</p>}
-    <h3 data-hydraulic-outcome>{t(!result.converged?'hydraulics.operatingUncertain':result.heatKW>0&&result.totalFlowLpm<=1e-6?'hydraulics.noCirculation':unserved>0.05?'hydraulics.coolingShortfall':'hydraulics.heatCovered')}</h3>
+    <h3 data-hydraulic-outcome>{t(hydraulicOutcome(result,unserved))}</h3>
     <div className="grid-4 hydraulic-stats">
      <Stat label={t('hydraulics.totalFlow')} value={`${number(result.totalFlowLpm,0)} L/min`}/>
      <Stat label={t('hydraulics.heat')} value={`${number(result.heatKW,0)} kW`}/>

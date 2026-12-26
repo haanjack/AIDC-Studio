@@ -157,6 +157,24 @@ describe('round trip: solve → apply → re-analyse', () => {
     expect(applied.site.utility[0].capacityMVA).toBeCloseTo(4 / SITE_PF);
   });
 
+  it('previews the same hall shortfalls as the applied design without raising the limits', () => {
+    const project = createGpuExampleProject('mi355x', 512);
+    const hall = project.halls[0];
+    hall.itPowerBudgetKW = 100;
+    hall.liquidCoolingBudgetKW = 100;
+    const r = solvePowerBudget(project, 3, { maxPods: 8, verifyMonotonic: false });
+    expect(r.kind).toBe('solved');
+    if (r.kind !== 'solved') return;
+    const applied = applyPowerBudgetProposal(project, r.proposal);
+    expect(applied.halls[0].itPowerBudgetKW).toBe(100);
+    const issue = analyzeProject(applied).issues.find(i => i.id === `layout-budget-limited-${hall.id}`);
+    expect(issue?.severity).toBe('error');
+    expect(r.proposal.warnings.filter(w => w.code === 'budget-limited-hall')).toEqual([
+      { code: 'budget-limited-hall', message: issue!.message, messageEn: issue!.messageEn },
+    ]);
+    expect(r.proposal.utilityRequiredMVA).toBeLessThanOrEqual(r.proposal.utilityAvailableMVA);
+  });
+
   it('the applied feeds give exactly X / 0.95 of firm capacity, and the load still fits', () => {
     const project = createNvidiaReferenceProject({ pods: 1 }).project;
     const mw = 15;

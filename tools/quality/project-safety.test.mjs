@@ -41,7 +41,7 @@ test('project recovery, comparison and browser storage', async t => {
       return response.json();
     };
     const withPage = async run => {
-      const context = await browser.newContext({ viewport: { width: 1600, height: 1100 } });
+      const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
       await context.addInitScript(() => localStorage.setItem('aidc:uiLocale', 'ko'));
       const page = await context.newPage();
       page.setDefaultTimeout(12_000);
@@ -58,6 +58,10 @@ test('project recovery, comparison and browser storage', async t => {
       await page.goto(address + (id ? '?project=' + id : ''));
       if (id) await active(page, id);
       else await page.locator('[data-home-screen]').waitFor();
+    };
+    const projectAction = async (page, selector) => {
+      await page.locator('button[aria-controls="project-actions"]').click();
+      await page.locator('#project-actions').locator(selector).click();
     };
     const importFile = async (page, project) => {
       await page.locator('[data-home-screen] input[type=file]').setInputFiles({
@@ -193,13 +197,12 @@ test('project recovery, comparison and browser storage', async t => {
       assert.equal(checkpoint.statusCode, 201);
 
       await open(page, id);
-      const picker = page.locator('[data-project-select] select');
-      await picker.selectOption('__aidc:delete');
+      await projectAction(page, '[data-menu-delete]');
       const deleting = page.locator('[data-project-dialog=delete]');
       await deleting.locator('[data-project-confirm]').click();
       await deleting.waitFor({ state: 'hidden' });
       await page.waitForFunction(deleted => window.__aidcApp.getState().project.id !== deleted, id);
-      await picker.selectOption('__aidc:trash');
+      await projectAction(page, '[data-menu-trash]');
       const trash = page.locator('[data-project-dialog=trash]');
       const row = trash.locator('[data-trash-entry]').filter({ hasText: project.name });
       await row.waitFor();
@@ -227,7 +230,7 @@ test('project recovery, comparison and browser storage', async t => {
       await trash.waitFor({ state: 'hidden' });
       assert.equal(extraDownloads, 0);
       assert.equal(await page.evaluate(length => window.__aidcApp.getState().project.description === 'A'.repeat(length), size), true);
-      await page.locator('[data-versions-button]').click();
+      await projectAction(page, '[data-versions-button]');
       const history = page.locator('[data-versions-drawer]');
       await history.getByText(note, { exact: true }).waitFor();
       await shot(page, 'large-project-restored.png');
@@ -261,7 +264,7 @@ test('project recovery, comparison and browser storage', async t => {
 
     await t.test('keeps separate offline projects, compares them, and removes only the selected copy', () => withPage(async page => {
       await open(page, a.id);
-      await page.locator('[data-project-select] select').selectOption('__aidc:browser');
+      await projectAction(page, '[data-menu-browser]');
       const dialog = page.locator('[data-project-dialog=browser]');
       const entry = id => dialog.locator('[data-browser-entry="' + id + '"][data-browser-kind=offline]');
       for (const item of [a, b]) {
@@ -282,7 +285,7 @@ test('project recovery, comparison and browser storage', async t => {
       await panel.getByRole('button', { name: '비교 실행' }).click();
       await panel.getByRole('table').waitFor();
 
-      await page.locator('[data-project-select] select').selectOption('__aidc:browser');
+      await projectAction(page, '[data-menu-browser]');
       await entry(a.id).getByRole('button', { name: '브라우저에서 삭제' }).click();
       await dialog.locator('[data-browser-confirm-remove]').click();
       await entry(a.id).waitFor({ state: 'detached' });
@@ -304,7 +307,7 @@ test('project recovery, comparison and browser storage', async t => {
       await panel.getByRole('button', { name: '비교 실행' }).click();
       await panel.getByRole('table').waitFor();
 
-      await page.locator('[data-project-select] select').selectOption('__aidc:browser');
+      await projectAction(page, '[data-menu-browser]');
       const dialog = page.locator('[data-project-dialog=browser]');
       const row = dialog.locator('[data-browser-entry="' + second + '"]');
       await row.getByRole('button', { name: '브라우저에서 삭제' }).click();

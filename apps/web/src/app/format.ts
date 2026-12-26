@@ -16,6 +16,14 @@ export const fmt1 = (v: number | undefined | null) => (v == null || !Number.isFi
 export const fmt2 = (v: number | undefined | null) => (v == null || !Number.isFinite(v) ? '–' : nf2.format(v));
 export const fmtPct = (v: number | undefined | null, digits = 0) => (v == null || !Number.isFinite(v) ? '–' : `${(v * 100).toFixed(digits)}%`);
 
+/** Pair design facility power with design IT power. Older saved analyses
+ * may lack designPue. Their pue field is annualized. */
+export function fmtDesignPue(power: { designPue?: number; facilityKW: number; itDesignKW: number }, unavailable = false): string {
+  const value = power.designPue ?? power.facilityKW / power.itDesignKW;
+  return unavailable || !(power.itDesignKW > 0) || !Number.isFinite(value)
+    ? translate(currentUiLocale(), 'energy.pueUnavailable') : value.toFixed(2);
+}
+
 /** kW with automatic MW switch. */
 export function fmtPower(kw: number | undefined | null): string {
   if (kw == null || !Number.isFinite(kw)) return '–';

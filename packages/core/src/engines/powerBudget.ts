@@ -165,6 +165,7 @@ export interface PowerBudgetProposal {
   lossesKW: number;
   facilityKW: number;
   designPue: number;
+  pueUnavailable?: boolean;
   pue: number;
 
   // Admission arithmetic, both numbers (Amendment 10).
@@ -355,13 +356,18 @@ function warningsFor(c: Candidate & { ok: true }, project: Project): PowerBudget
       message: `IT 피크 ${Math.round(pw.itPeakKW)} kW가 설계 ${Math.round(pw.itDesignKW)} kW를 넘습니다. 예산은 설계 부하 기준입니다.`,
       messageEn: `IT peak ${Math.round(pw.itPeakKW)} kW exceeds the design ${Math.round(pw.itDesignKW)} kW; the budget is met at the design load.`,
     });
-  if (c.issues.some((i) => i.id.startsWith('layout-budget-limited-')))
+  // Placement issues alone omit the hall limits checked on the final design.
+  // Keep the utility admission test independent and preview the same shortfalls as Apply.
+  const issues = new Map([...c.issues, ...c.analysis.issues].map(i => [i.id, i]));
+  const errors = [...issues.values()].filter(i => i.severity === 'error');
+  const budgets = errors.filter(i => /^(layout-budget-limited|power-hall-budget|cooling-(liquid|air)-budget)-/.test(i.id));
+  if (budgets.length)
     out.push({
       code: 'budget-limited-hall',
-      message: '홀 예산(IT·액체·공기)이 이 구성에 부족합니다. 유틸리티 판정과는 별개입니다.',
-      messageEn: 'A hall budget (IT, liquid or air) is short for this configuration. That is separate from the utility verdict.',
+      message: budgets.map(i => i.message).join(' '),
+      messageEn: budgets.map(i => i.messageEn ?? i.message).join(' '),
     });
-  const nonPower = c.issues.filter((i) => i.severity === 'error' && i.domain !== 'power');
+  const nonPower = errors.filter(i => i.domain !== 'power' && !budgets.includes(i));
   if (nonPower.length)
     out.push({
       code: 'non-power-errors',
@@ -374,7 +380,8 @@ function warningsFor(c: Candidate & { ok: true }, project: Project): PowerBudget
 function proposalFrom(c: Candidate & { ok: true }, project: Project, availableMW: number, feeds: { id: Id; capacityMVA: number }[], opts: ResolvedOptions): PowerBudgetProposal {
   const pw = c.analysis.power;
   const gpuRacks = c.project.equipment.filter((e) => e.hallId === opts.hallId && findCatalogItem(e.catalogId)?.category === 'gpu-rack').length;
-  const production = productionOf(c.analysis);
+  const designPue = pw.designPue ?? (pw.itDesignKW > 0 ? pw.facilityKW / pw.itDesignKW : 0);
+  const production = productionOf(c.analysis, designPue);
   const before = hallEquipmentCounts(project, opts.hallId);
   const after = hallEquipmentCounts(c.project, opts.hallId);
   const equipmentChanges = [...new Set([...before.keys(), ...after.keys()])].flatMap(catalogId => {
@@ -396,7 +403,8 @@ function proposalFrom(c: Candidate & { ok: true }, project: Project, availableMW
     mechanicalKW: pw.mechanicalKW,
     lossesKW: pw.lossesKW,
     facilityKW: pw.facilityKW,
-    designPue: pw.designPue ?? pw.pue,
+    designPue,
+    ...(c.analysis.cooling.dryChwTemperatureLimit ? { pueUnavailable: true } : {}),
     pue: pw.pue,
     utilityRequiredMVA: pw.utilityRequiredMVA,
     // Peak variant: the IT peak with mechanical and losses HELD AT DESIGN. `facilityKW` is
@@ -431,14 +439,13 @@ const DEMAND_LIMITED: PowerBudgetWarning = {
  * `analysis.workloads` is a reachable state, not a defect — and the user's decision is to omit the
  * fields rather than substitute a default workload.
  */
-function productionOf(analysis: ProjectAnalysis): PowerBudgetProposal['production'] {
+function productionOf(analysis: ProjectAnalysis, designPue: number): PowerBudgetProposal['production'] {
   const wls = analysis.workloads ?? [];
   if (!wls.length) return undefined;
   const training = wls.find((w) => w.timeToTrainDays !== undefined || w.tokensPerSec !== undefined);
   const inference = wls.find((w) => w.outputTokensPerSec !== undefined);
   const source = training ?? inference;
   const pw = analysis.power;
-  const designPue = pw.designPue ?? pw.pue;
   const tpk = source?.tokensPerKWh;
   const out: NonNullable<PowerBudgetProposal['production']> = {};
   if (training)

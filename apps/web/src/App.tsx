@@ -41,7 +41,7 @@ import { ViewportPanes } from './viewport/ViewportPanes.tsx';
 import { ViewportToolbar } from './viewport/ViewportToolbar.tsx';
 import { AnalysisWindow } from './viewport/AnalysisWindow.tsx';
 import { warmSurfaceMaps } from './viewer/assets/surfaceMapsWarmup.ts';
-import { fmtNum } from './app/format.ts';
+import { fmtDesignPue, fmtNum } from './app/format.ts';
 
 /** r4: 'scroll' = the panel body scrolls (today); 'fill' = the page lays out its own full-height columns (Drawings, stream D). */
 type PageBodyMode = 'scroll' | 'fill';
@@ -319,8 +319,8 @@ export function App() {
   const dataDirSettings = s.dataDirSettings;
   const openDialog = useProjectDialog((s2) => s2.open);
   const analysisInfo = s.analysisError ? apiErrorInfo(s.analysisError) : null;
-  const designPueLabel = summary ? t('shell.topbar.designPue', {
-    value: analysis?.cooling.dryChwTemperatureLimit ? t('energy.pueUnavailable') : summary.pue.toFixed(2),
+  const designPueLabel = analysis ? t('shell.topbar.designPue', {
+    value: fmtDesignPue(analysis.power, !!analysis.cooling.dryChwTemperatureLimit),
   }) : '';
   const kpiText = summary ? `${fmtNum(summary.gpus)} GPU · ${summary.itMW.toFixed(1)} MW IT · ${designPueLabel}` : '';
 
