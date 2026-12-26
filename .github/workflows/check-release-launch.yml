@@ -1,0 +1,88 @@
+name: Verify desktop 0.1.21
+on:
+  push:
+    branches: [codex/verify-0.1.21]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+      - name: Verify release source tag
+        if: inputs.release_tag != '' || startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          AIDC_RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          if ($env:AIDC_RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$') { throw 'Invalid release tag' }
+          $expected = git rev-parse --verify "refs/tags/$($env:AIDC_RELEASE_TAG)^{commit}"
+          if ($LASTEXITCODE -ne 0) { throw 'Release tag not found' }
+          $actual = git rev-parse HEAD
+          if ($actual -ne $expected) { throw 'Checkout does not match release tag' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install build dependencies
+        run: npm ci
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          }
+      - name: Validate target selection
+        run: npx vitest run apps/server/test/release-targets.test.ts
+      - name: Build Windows packages and installers
+        run: npm run release -- --platform win --require-installers
+      - name: Verify the embedded Windows runtime
+        run: node tools/release/smoke-release.mjs
+      - name: Check desktop installer
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist-release/*-desktop-win64-setup.exe).FullName
+          $target = Join-Path $env:RUNNER_TEMP 'AIDC Studio installation check'
+          $process = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$target`"" -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)" }
+          if (-not (Test-Path "$target\AIDC Studio.exe")) { throw 'Installed executable missing' }
+          if (-not (Test-Path "$target\resources\app\apps\web\dist\index.html")) { throw 'Installed web application missing' }
+          node tools/release/smoke-release.mjs --window "$target\AIDC Studio.exe"
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: v0.1.21
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verify version and Intel host
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          test "$RELEASE_TAG" = "v$(node -p "require('./package.json').version")"
+          test "$(node -p process.arch)" = x64
+          echo "Building $(git rev-parse HEAD) on $(uname -m)"
+      - run: npm ci
+      - name: Build Intel desktop
+        run: npm run release -- --platform mac --arch x64
+      - name: Package Apple silicon desktop on Intel
+        run: npm run release -- --platform mac --edition desktop --arch arm64 --skip-build
+      - name: Verify both archives and signatures, run the Intel app
+        run: |
+          test -s "dist-release/aidc-studio-${RELEASE_TAG#v}-desktop-macos-arm64.zip"
+          node tools/release/smoke-release.mjs
