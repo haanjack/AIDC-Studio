@@ -175,6 +175,8 @@ MCP clients can read `settings` and `snapshotId` from `aidc_design` and pass the
 
 ## Local MCP
 
+AIDC Studio provides MCP setup for ChatGPT desktop. Claude Desktop is no longer officially supported. The MCP server accepts manually configured connections regardless of client name. To disconnect one app, remove `aidc_studio` from its MCP configuration and restart that app. **Stop sharing** in AIDC Studio blocks further reads for all clients.
+
 Use ChatGPT desktop to read AIDC Studio designs and study results. Open **Preferences → MCP sharing** in the lower left. Run the desktop app on the same computer as your AI client.
 
 1. Select a project and data hall. Wait for automatic checks. Run any energy, hydraulic or CFD studies you want to share.

@@ -10,7 +10,7 @@ export default {
   'mcp.energy': '프로젝트 소비전력·열수지',
   'mcp.hydraulics': '홀 수랭·배관망',
   'mcp.thermal': '홀 CFD',
-  'mcp.privacy': '연결한 AI 앱이 조회한 내용은 해당 서비스로 전송될 수 있습니다. 이후 변경은 갱신할 때만 반영됩니다.',
+  'mcp.privacy': '직접 연결한 앱을 포함해 모든 MCP 클라이언트가 같은 사본을 조회합니다. 변경 사항은 사본을 갱신해야 반영됩니다. 각 앱은 조회한 내용을 외부로 전송할 수 있습니다. 공유를 중지하면 모든 클라이언트의 조회가 차단됩니다.',
   'mcp.published': '{time}에 공유한 설계 · {project} · {hall}',
   'mcp.indicator': 'MCP 공유 중',
   'mcp.duration': '공유 기간',

@@ -10,7 +10,7 @@ export default {
   'mcp.energy': 'Project energy',
   'mcp.hydraulics': 'Hall hydraulics',
   'mcp.thermal': 'Hall CFD',
-  'mcp.privacy': 'Connected AI clients may send data they read to their providers. Later changes are shared only when you refresh.',
+  'mcp.privacy': 'All connected MCP clients, including those you set up manually, can read the same snapshot and may send data to their providers. Changes appear only when you update the copy. Stopping sharing blocks further reads for all clients.',
   'mcp.published': 'Shared at {time} · {project} · {hall}',
   'mcp.indicator': 'MCP on',
   'mcp.duration': 'Duration',

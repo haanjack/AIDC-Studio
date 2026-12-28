@@ -78,4 +78,6 @@ npm run server
 
 AIDC Studio는 [Apache 2.0-NC](LICENSE) 조건으로 소스 코드를 공개합니다. 제10조는 Anthropic 등 적용 제외 대상에 이용 권한을 부여하지 않으며, 이들에게 코드를 알면서 제공하는 행위도 금지합니다. 독립적인 사용자는 Anthropic을 위한 작업이 아니라면 도구를 자유롭게 선택할 수 있습니다. 이전 배포본과 별도 라이선스가 있는 구성 요소 및 자산에는 기존 조건이 유지됩니다.
 
+AIDC Studio는 ChatGPT 데스크톱용 MCP 연결 설정을 제공합니다. Claude Desktop은 공식 지원 대상에서 제외했지만, 사용자가 직접 설정한 MCP 연결을 클라이언트 이름으로 차단하지 않습니다.
+
 [Apache 2.0-NC](LICENSE) · [NOTICE](NOTICE) · [제3자 라이선스](THIRD_PARTY_NOTICES.md) · [상표 안내](TRADEMARKS.md)

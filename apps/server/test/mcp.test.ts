@@ -37,14 +37,14 @@ async function publish(persistent = false) {
 }
 const stop = (id: string) => app.inject({ method: 'DELETE', url: '/api/mcp/' + id });
 const call = (name = 'aidc_design', args = {}) => client.callTool({ name, arguments: args });
-async function connect() {
+async function connect(target = client) {
   const view = await status();
   expect(view).not.toHaveProperty('claude');
   const cfg = {
     command: JSON.parse(/^command = (.+)$/m.exec(view.chatgpt)![1]),
     args: JSON.parse(/^args = (.+)$/m.exec(view.chatgpt)![1]),
   };
-  await client.connect(new StdioClientTransport(cfg));
+  await target.connect(new StdioClientTransport(cfg));
   return cfg.args[1] as string;
 }
 beforeEach(async () => {
@@ -138,7 +138,26 @@ it('previews only the selected published SU, checks grouping and never writes to
   expect((await preview({ unitIndex: 0 })).isError).toBe(true);
 });
 
-it('runs all eight read-only tools on stdio, checks scope, pagination, expiry and revocation', async () => {
+it('applies the same sharing and revocation rules to manually configured clients', async () => {
+  const other = new Client({ name: 'Claude Desktop', version: 'test' });
+  try {
+    await connect();
+    await connect(other);
+    const readOther = () => other.callTool({ name: 'aidc_design', arguments: {} });
+    expect((await readOther()).isError).toBe(true);
+    const grant = await publish();
+    for (const read of [call, readOther]) {
+      expect((await read()).structuredContent).toMatchObject({ snapshotId: grant.id, projectName: 'Demo' });
+    }
+    await stop(grant.id);
+    expect((await call()).isError).toBe(true);
+    expect((await readOther()).isError).toBe(true);
+  } finally {
+    await other.close();
+  }
+});
+
+it('runs all nine read-only tools on stdio, checks scope, pagination, expiry and revocation', async () => {
   const file = await connect();
   const tools = (await client.listTools()).tools;
   expect(tools).toHaveLength(9);
