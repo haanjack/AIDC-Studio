@@ -1,10 +1,14 @@
 AIDC Studio
 Copyright 2026 haanjack
 
-Licensed under the Apache License, Version 2.0 (the "License"); you may not use
-this product except in compliance with the License. You may obtain a copy of the
-License in the LICENSE file at the root of this distribution, in LICENSE.txt
-at the root of the web build, or at https://www.apache.org/licenses/LICENSE-2.0.
+AIDC Studio is distributed under the Apache 2.0-NC License. See LICENSE
+(LICENSE.txt in the web build) for the terms, including Section 10.
+The license text is based on try-works/apachenc, copyright 2026 try-works.
+https://github.com/try-works/apachenc/blob/760e7e12d68dadb5fd0a7af8d3024d78276ca8dc/LICENSE
+The non-binding repository verification notice has been omitted.
+
+This change does not revoke rights granted under earlier releases.
+Separately licensed components retain their own terms.
 
 Unless required by applicable law or agreed to in writing, software distributed
 under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR

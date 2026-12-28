@@ -80,7 +80,7 @@ function copyPayload() {
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
   cpSync(join(ROOT, 'apps/web/dist'), join(STAGE, 'apps/web/dist'), { recursive: true });
   cpSync(join(ROOT, 'engines'), join(STAGE, 'engines'), { recursive: true, filter: source => !source.split(/[\\/]/).some(part => part === '.godot' || part === '__pycache__') });
-  for (const f of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md']) cpSync(join(ROOT, f), join(STAGE, f));
+  for (const f of ['LICENSE', 'LICENSES/Apache-2.0.txt', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md']) cpSync(join(ROOT, f), join(STAGE, f));
   cpSync(join(import.meta.dirname, 'icons', 'aidc-studio.ico'), join(STAGE, 'aidc-studio.ico'));
   cpSync(join(import.meta.dirname, 'icons', 'aidc-studio.png'), join(STAGE, 'aidc-studio.png'));
   cpSync(join(import.meta.dirname, 'README-RELEASE.md'), join(STAGE, 'README-RELEASE.md'));
@@ -203,7 +203,7 @@ async function buildDesktop() {
   mkdirSync(appDir, { recursive: true });
   cpSync(STAGE, appDir, { recursive: true });
   cpSync(join(import.meta.dirname, 'desktop-main.cjs'), join(appDir, 'desktop-main.cjs'));
-  writeFileSync(join(appDir, 'package.json'), JSON.stringify({ name: 'aidc-studio', productName: 'AIDC Studio', version, main: 'desktop-main.cjs', private: true, license: 'Apache-2.0' }, null, 2));
+  writeFileSync(join(appDir, 'package.json'), JSON.stringify({ name: 'aidc-studio', productName: 'AIDC Studio', version, main: 'desktop-main.cjs', private: true, license: 'LicenseRef-Apache-2.0-NC' }, null, 2));
   const outDir = join(ROOT, '.release', 'electron-out');
   rmSync(outDir, { recursive: true, force: true });
   for (const target of targets.platforms) {
@@ -243,7 +243,7 @@ async function buildDesktop() {
       const exe = 'AIDC Studio.exe';
       if (!existsSync(join(appPath, exe))) throw new Error('Packaged Windows executable missing');
       cpSync(join(import.meta.dirname, 'icons', 'aidc-studio.ico'), join(appPath, 'aidc-studio.ico'));
-      for (const f of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md']) cpSync(join(STAGE, f), join(appPath, f));
+      for (const f of ['LICENSE', 'LICENSES/Apache-2.0.txt', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md']) cpSync(join(STAGE, f), join(appPath, f));
       const zip = join(OUT, `aidc-studio-${version}-desktop-win64-portable.zip`);
       makeZip(appPath, zip, 'AIDC Studio');
       reportArtifact(zip, 'Windows desktop portable ZIP');

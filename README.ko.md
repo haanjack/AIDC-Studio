@@ -1,6 +1,6 @@
 # AIDC Studio
 
-**AI 데이터센터를 설계하고 워크로드를 돌려 예상 성능을 확인하는 오픈소스 도구입니다.** 랙을 배치하고 전력·냉각 설비와 네트워크를 연결해 용량과 병목을 점검합니다. 웹 브라우저와 데스크톱 앱에서 사용할 수 있습니다.
+**AI 데이터센터를 설계하고 워크로드를 돌려 예상 성능을 확인하는 데스크톱 도구입니다.** 랙을 배치하고 전력·냉각 설비와 네트워크를 연결해 용량과 병목을 점검합니다. 웹 브라우저와 데스크톱 앱에서 사용할 수 있습니다.
 
 [English](README.md) · [다운로드](https://github.com/haanjack/AIDC-Studio/releases/latest) · [최신 변경점](#최신-변경점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
@@ -76,4 +76,6 @@ npm run server
 
 카탈로그는 공개 사양, 발표 자료에 나온 수치, 설계 검토용 추정치를 구분합니다. 모델과 텍스처의 출처 및 라이선스는 자산 목록에서 확인할 수 있습니다. [자산 출처](apps/web/public/assets/CREDITS.json) · [벤치마크 출처](docs/INFERENCE-BENCHMARKS.md)
 
-[Apache License 2.0](LICENSE) · [NOTICE](NOTICE) · [제3자 라이선스](THIRD_PARTY_NOTICES.md) · [상표 안내](TRADEMARKS.md)
+AIDC Studio는 [Apache 2.0-NC](LICENSE) 조건으로 소스 코드를 공개합니다. 제10조는 Anthropic 등 적용 제외 대상에 이용 권한을 부여하지 않으며, 이들에게 코드를 알면서 제공하는 행위도 금지합니다. 독립적인 사용자는 Anthropic을 위한 작업이 아니라면 도구를 자유롭게 선택할 수 있습니다. 이전 배포본과 별도 라이선스가 있는 구성 요소 및 자산에는 기존 조건이 유지됩니다.
+
+[Apache 2.0-NC](LICENSE) · [NOTICE](NOTICE) · [제3자 라이선스](THIRD_PARTY_NOTICES.md) · [상표 안내](TRADEMARKS.md)

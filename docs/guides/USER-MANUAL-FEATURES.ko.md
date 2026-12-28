@@ -175,11 +175,11 @@ MCP에서는 `aidc_design`의 `settings`와 `snapshotId`를 확인하고 `aidc_p
 
 ## 로컬 MCP
 
-같은 컴퓨터의 ChatGPT 데스크톱 또는 Claude Desktop에서 AIDC Studio의 설계와 계산 결과를 조회할 수 있습니다. 데스크톱 앱에서 왼쪽 아래 **환경설정 → MCP 공유**를 엽니다.
+같은 컴퓨터의 ChatGPT 데스크톱에서 AIDC Studio의 설계와 계산 결과를 조회할 수 있습니다. 데스크톱 앱에서 왼쪽 아래 **환경설정 → MCP 공유**를 엽니다.
 
 1. 프로젝트와 데이터 홀을 선택하고 자동 검사가 끝날 때까지 기다립니다. 전력·열수지, 수랭·배관망, CFD 결과가 필요하면 먼저 해당 해석을 실행합니다.
 2. **공유 기간**을 선택하고 **읽기 전용 공유**를 누릅니다. 저장 전 변경 사항도 포함될 수 있으니 화면에 표시된 설계와 해석 목록을 확인하세요.
-3. **클라이언트 설정**에서 사용할 앱을 고르고 **설정 복사**를 누릅니다. 읽기 전용 창에 표시된 설정 전체가 복사됩니다. 처음 연결할 때 한 번 등록합니다.
+3. **ChatGPT 연결 설정**에서 **설정 복사**를 누릅니다. 읽기 전용 창에 표시된 설정 전체가 복사됩니다. 처음 연결할 때 한 번 등록합니다.
 
 `aidc_design`에서 `hall.gpuCount`는 설치된 GPU 수입니다. `hall.scalableUnits`는 저장된 SU 정의 또는 설치 랙에서 추정한 구성입니다. 편집 중인 SU 초안은 공유하지 않습니다.
 
@@ -190,7 +190,6 @@ MCP에서는 `aidc_design`의 `settings`와 `snapshotId`를 확인하고 `aidc_p
 | 앱 | 설정을 추가할 곳 |
 | --- | --- |
 | [ChatGPT 데스크톱](https://learn.chatgpt.com/docs/extend/mcp?surface=app) | 같은 PC의 Codex 호스트가 읽는 `~/.codex/config.toml`에 `[mcp_servers.aidc_studio]` 항목을 추가합니다. |
-| [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) | 설정 → 개발자 → 구성 편집에서 빈 파일이면 복사한 JSON을 붙여 넣습니다. 기존 설정이 있으면 `mcpServers` 안에 `aidc_studio` 항목만 추가합니다. |
 
 AI 앱을 다시 열고 “AIDC Studio에서 이 홀의 GPU 수와 IT 전력, 흡기 온도가 가장 높은 랙 세 대를 알려줘”라고 물어보세요. 앱을 이동하거나 프로젝트 저장 위치를 변경했다면 연결 설정을 다시 복사합니다.
 

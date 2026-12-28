@@ -14,7 +14,7 @@ const project = fixture as unknown as Project;
 const analysis = analyzeProject(project);
 const initial = useApp.getState();
 const enabled: McpSettingsView = {
-  chatgpt: '[mcp_servers.aidc_studio]', claude: '{"mcpServers":{}}', restoreFailed: false,
+  chatgpt: '[mcp_servers.aidc_studio]', restoreFailed: false,
   share: { id: 'one', project: project.name, hall: project.halls[0].name, expiresAt: null, publishedAt: Date.now(), studies: [] },
 };
 const off = { ...enabled, share: null };
@@ -69,7 +69,7 @@ it('matches the MI355X panels and excludes unrelated data, stale studies and pen
   expect(() => projectSnapshot({ ...app, analysisPending: true })).toThrow();
 });
 
-it('copies each non-editable configuration and keeps an explicit permanent share pinned until stopped', async () => {
+it('copies the non-editable configuration and keeps an explicit permanent share pinned until stopped', async () => {
   let view: McpSettingsView = off;
   vi.spyOn(collabApi, 'mcpStatus').mockImplementation(async () => ({ status: 200, body: view }));
   const share = vi.spyOn(collabApi, 'shareMcp').mockImplementation(async () => ({ status: 200, body: view = enabled }));
@@ -82,12 +82,10 @@ it('copies each non-editable configuration and keeps an explicit permanent share
   await waitFor(() => expect(find('config')).toBeTruthy());
   expect(find('config').tagName).toBe('PRE');
   expect(find('config').isContentEditable).toBeFalsy();
-  for (const client of ['chatgpt', 'claude'] as const) {
-    fireEvent.click(find('client=' + client));
-    expect(find('config').textContent).toBe(enabled[client]);
-    await act(async () => { fireEvent.click(find('copy')); });
-    expect(clip).toHaveBeenLastCalledWith(enabled[client]);
-  }
+  expect(find('client')).toBeNull();
+  expect(find('config').textContent).toBe(enabled.chatgpt);
+  await act(async () => { fireEvent.click(find('copy')); });
+  expect(clip).toHaveBeenLastCalledWith(enabled.chatgpt);
   expect((find('duration') as HTMLSelectElement).value).toBe('temporary');
   fireEvent.change(find('duration'), { target: { value: 'persistent' } });
   expect(share).not.toHaveBeenCalled();

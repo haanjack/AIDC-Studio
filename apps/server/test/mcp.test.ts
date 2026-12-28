@@ -39,8 +39,11 @@ const stop = (id: string) => app.inject({ method: 'DELETE', url: '/api/mcp/' + i
 const call = (name = 'aidc_design', args = {}) => client.callTool({ name, arguments: args });
 async function connect() {
   const view = await status();
-  const cfg = JSON.parse(view.claude).mcpServers.aidc_studio;
-  expect(view.chatgpt).toContain('args = ' + JSON.stringify(cfg.args));
+  expect(view).not.toHaveProperty('claude');
+  const cfg = {
+    command: JSON.parse(/^command = (.+)$/m.exec(view.chatgpt)![1]),
+    args: JSON.parse(/^args = (.+)$/m.exec(view.chatgpt)![1]),
+  };
   await client.connect(new StdioClientTransport(cfg));
   return cfg.args[1] as string;
 }

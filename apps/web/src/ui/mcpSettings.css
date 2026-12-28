@@ -9,9 +9,6 @@
 .mcp-status.on { color: var(--success-text); font-weight: 600; }
 .mcp-settings .mcp-privacy { border-inline-start: 3px solid var(--warning); padding-inline-start: 10px; margin-block: 10px; }
 .mcp-settings .mcp-setup { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
-.mcp-setup [role=group] {
-  display: grid; grid-template-columns: repeat(2, var(--settings-action-width)); gap: var(--control-gap);
-}
 .mcp-settings .mcp-duration { flex: 1; justify-content: space-between; margin: 0; }
 .mcp-settings .mcp-duration select { width: var(--settings-action-width); }
 .mcp-settings pre {
@@ -27,7 +24,4 @@
 @media (max-width: 850px) {
   .mcp-settings .mcp-duration, .mcp-settings .mcp-setup strong { flex: 1 1 100%; }
   .mcp-settings :is(.mcp-actions, .mcp-setup) { justify-content: flex-end; }
-}
-@media (max-width: 390px) {
-  .mcp-setup [role=group] { grid-template-columns: var(--settings-action-width); }
 }

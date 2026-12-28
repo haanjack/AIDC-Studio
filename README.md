@@ -1,6 +1,6 @@
 # AIDC Studio
 
-**Plan an AI data centre and test how it will run.** Place racks, connect power, cooling and networks, then run a workload against the design. AIDC Studio is open source and runs in a browser or as a desktop app.
+**Plan an AI data centre and test how it will run.** Place racks, connect power, cooling and networks, then run a workload against the design. AIDC Studio is a source-available desktop app.
 
 [한국어](README.ko.md) · [Download](https://github.com/haanjack/AIDC-Studio/releases/latest) · [What's new](#whats-new) · [User guide](docs/guides/USER-MANUAL.md)
 
@@ -89,6 +89,8 @@ Catalogue entries distinguish public specifications, announced values and planni
 
 ## Licence
 
-[Apache License 2.0](LICENSE) · [NOTICE](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Apache 2.0-NC](LICENSE) makes the source available under specific restrictions. Section 10 excludes Anthropic and related parties and prohibits knowingly providing the work to them. Independent users may choose their own tools for their own non-Anthropic purposes. Earlier releases retain their original terms. Third-party components and separately licensed assets retain their own licenses.
+
+[Apache 2.0-NC](LICENSE) · [NOTICE](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 Copyright 2026 haanjack

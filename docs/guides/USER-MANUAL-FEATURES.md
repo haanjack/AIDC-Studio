@@ -175,11 +175,11 @@ MCP clients can read `settings` and `snapshotId` from `aidc_design` and pass the
 
 ## Local MCP
 
-Use ChatGPT desktop or Claude Desktop to read AIDC Studio designs and study results. Open **Preferences → MCP sharing** in the lower left. Run the desktop app on the same computer as your AI client.
+Use ChatGPT desktop to read AIDC Studio designs and study results. Open **Preferences → MCP sharing** in the lower left. Run the desktop app on the same computer as your AI client.
 
 1. Select a project and data hall. Wait for automatic checks. Run any energy, hydraulic or CFD studies you want to share.
 2. Review the design and study list, including any unsaved changes. Choose **Duration** and select **Share read-only**.
-3. Under **Client setup**, choose your app. **Copy settings** copies the entire read-only block. Register the entry once.
+3. Under **ChatGPT setup**, select **Copy settings** to copy the entire read-only block. Register the entry once.
 
 In `aidc_design`, `hall.gpuCount` counts installed GPUs. `hall.scalableUnits` lists saved SU definitions or a grouping derived from installed racks. Draft edits in the SU editor stay private.
 
@@ -190,7 +190,6 @@ The preview checks quantities, pod grouping and CDU constraints for the selected
 | Client | Where to add the entry |
 | --- | --- |
 | [ChatGPT desktop](https://learn.chatgpt.com/docs/extend/mcp?surface=app) | Add the `[mcp_servers.aidc_studio]` section to the local Codex host's `~/.codex/config.toml`. |
-| [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) | Open Settings → Developer → Edit Config. Paste the JSON into an empty file. If other entries exist, merge only `aidc_studio` under `mcpServers`. |
 
 Restart the client and ask “From AIDC Studio, report this hall's GPU count, design IT power and three hottest rack inlets.” Copy the settings again if you move the app or change the project storage path.
 

@@ -86,6 +86,7 @@ const DETECTORS = [
   ['Python-2.0', /PSF LICENSE AGREEMENT|Python Software Foundation License/i],
 ];
 function detectLicenseText(rawText) {
+  if (/^SPDX-License-Identifier: LicenseRef-Apache-2\.0-NC$/m.test(rawText)) return ['LicenseRef-Apache-2.0-NC'];
   const text = String(rawText).replace(/[\s*#>]+/g, ' '); // license texts are hard-wrapped / comment-prefixed
   const found = new Set();
   for (const [id, re] of DETECTORS) {
@@ -117,7 +118,7 @@ const FAMILY = {
   content: ['CC-BY-3.0', 'CC-BY-4.0', 'OFL-1.1'],
   'weak-copyleft': ['MPL-1.1', 'MPL-2.0', 'LGPL-2.1', 'LGPL-2.1-only', 'LGPL-2.1-or-later', 'LGPL-3.0', 'LGPL-3.0-only', 'LGPL-3.0-or-later', 'EPL-1.0', 'EPL-2.0', 'CDDL-1.0', 'CDDL-1.1'],
   'strong-copyleft': ['GPL-2.0', 'GPL-2.0-only', 'GPL-2.0-or-later', 'GPL-3.0', 'GPL-3.0-only', 'GPL-3.0-or-later', 'AGPL-3.0', 'AGPL-3.0-only', 'AGPL-3.0-or-later'],
-  'non-oss': ['SSPL-1.0', 'BUSL-1.1', 'UNLICENSED', 'Elastic-2.0'],
+  'non-oss': ['LicenseRef-Apache-2.0-NC', 'SSPL-1.0', 'BUSL-1.1', 'UNLICENSED', 'Elastic-2.0'],
 };
 const RANK = ['public-domain-like', 'permissive', 'content', 'weak-copyleft', 'strong-copyleft', 'non-oss', 'unknown'];
 const familyOfId = (id) => { for (const [f, ids] of Object.entries(FAMILY)) if (ids.includes(id)) return f; return 'unknown'; };
@@ -286,7 +287,7 @@ for (const key of Object.keys(L).sort()) {
   const flags = [];
   let licenseSource = 'package.json';
   if (ws) {
-    if (!expr) { expr = 'MIT'; licenseSource = 'repo root LICENSE (workspace has no license field; private:true)'; flags.push('FIRST_PARTY'); }
+    if (!expr) { expr = 'LicenseRef-Apache-2.0-NC'; licenseSource = 'repo root LICENSE (workspace has no license field; private:true)'; flags.push('FIRST_PARTY'); }
     scan.detected = rootLicense.detected; scan.copyright = scan.copyright.length ? scan.copyright : [`NOTICE: ${collapse(readText(join(ROOT, 'NOTICE')).split('\n')[1] ?? '', 80)}`];
   } else if (!expr) {
     flags.push('MISSING_LICENSE_FIELD');
@@ -359,7 +360,7 @@ function hashes(integrity) {
 function cdxLicenses(expr) {
   if (!expr) return undefined;
   if (/\s(AND|OR|WITH)\s/.test(expr)) return [{ expression: expr }];
-  if (familyOfId(expr) !== 'unknown') return [{ license: { id: expr } }];
+  if (!expr.startsWith('LicenseRef-') && familyOfId(expr) !== 'unknown') return [{ license: { id: expr } }];
   return [{ license: { name: expr } }];
 }
 const sha = createHash('sha256').update(lockRaw).update(SCANNER_VERSION).digest('hex');
@@ -406,7 +407,7 @@ const sbom = {
   bomFormat: 'CycloneDX', specVersion: '1.5', serialNumber: serial, version: 1,
   metadata: {
     tools: { components: [{ type: 'application', name: 'aidc-scan-npm', version: SCANNER_VERSION, description: 'tools/licenses/scan-npm.mjs (offline; package-lock.json + node_modules + vite module graph)' }] },
-    component: { type: 'application', 'bom-ref': 'aidc-studio', name: rootPj.name, version: rootPj.version, licenses: [{ license: { id: 'MIT' } }], description: rootPj.description },
+    component: { type: 'application', 'bom-ref': 'aidc-studio', name: rootPj.name, version: rootPj.version, licenses: cdxLicenses(rootPj.license), description: rootPj.description },
     properties: [
       { name: 'aidc:lockfile-sha256', value: createHash('sha256').update(lockRaw).digest('hex') },
       { name: 'aidc:note', value: 'Technical inventory, not legal advice. scope=excluded means dev/build-only (not in the web bundle or server runtime).' },
@@ -494,7 +495,7 @@ if (args.includes('--notices')) {
   // Third-party credits are listed below. CREDITS.json identifies the original MIT assets.
   credits = credits.filter((c) => !/AIDC Studio original/i.test(String(c.license ?? '')));
   // third-party code/data embedded in our own source files (not an npm package)
-  const EMBEDDED = [{ name: 'Turbo colormap lookup values', license: 'Apache-2.0', holder: 'Copyright 2019 Google LLC (author Anton Mikhailov)', where: 'apps/web/src/viewer/colormap.ts (17 control points in the web bundle)', url: 'https://gist.github.com/mikhailov-work/6a308c20e494d9e0ccc29036b28faa7a', note: '17 control points sampled from the 256-entry sRGB table. See LICENSE in the source distribution or LICENSE.txt in the web build.' }];
+  const EMBEDDED = [{ name: 'Turbo colormap lookup values', license: 'Apache-2.0', holder: 'Copyright 2019 Google LLC (author Anton Mikhailov)', where: 'apps/web/src/viewer/colormap.ts (17 control points in the web bundle)', url: 'https://gist.github.com/mikhailov-work/6a308c20e494d9e0ccc29036b28faa7a', note: '17 control points sampled from the 256-entry sRGB table. See LICENSES/Apache-2.0.txt in the source distribution or the Turbo license below in the web notices.' }];
   const creditLine = (c) => `${c.title ?? c.name ?? c.path} (${c.path ?? ''}) — ${[].concat(c.authors ?? c.author ?? []).join(', ')}; ${c.license ?? 'licence not stated'}${c.licenseUrl ? ` (${c.licenseUrl})` : ''}; ${c.sourcePage ?? c.sourceUrl ?? ''}${c.modifications ? `; ${c.modifications}` : c.modified ? '; modified (resized) for AIDC Studio' : ''}`;
   const ELECTIONS = [
     'JSZip is dual-licensed (MIT OR GPL-3.0-or-later). AIDC Studio uses JSZip under the MIT License only.',
@@ -508,7 +509,7 @@ if (args.includes('--notices')) {
   const mdOut = [
     '# AIDC Studio — Third-Party Notices',
     '',
-    `AIDC Studio is licensed under the Apache License 2.0 (see \`LICENSE\` and \`NOTICE\`). This file lists the third-party components that are **shipped**: code in the production web bundle, the API server's runtime dependencies, and other components in the desktop package or the web build. Development and build-only tools are not shipped and are not listed.`,
+    `AIDC Studio is licensed under Apache 2.0-NC (see \`LICENSE\` and \`NOTICE\`). This file lists the third-party components that are **shipped**: code in the production web bundle, the API server's runtime dependencies, and other components in the desktop package or the web build. Development and build-only tools are not shipped and are not listed.`,
     '',
     `Generated by \`tools/licenses/scan-npm.mjs --build --notices\` (scanner ${SCANNER_VERSION}) from \`package-lock.json\` sha256 \`${lockSha}\`. Regenerate before every release. Technical inventory, not legal advice.`,
     '',
@@ -550,7 +551,7 @@ if (args.includes('--notices')) {
   const txtOut = [
     'AIDC Studio — THIRD-PARTY NOTICES (web application)',
     rule,
-    'AIDC Studio is licensed under the Apache License 2.0. See LICENSE.txt and NOTICE.txt at the',
+    'AIDC Studio is licensed under Apache 2.0-NC. See LICENSE.txt and NOTICE.txt at the',
     'root of the web build. Copyright notices and licence texts for bundled third-party software',
     'follow below. See THIRD_PARTY_NOTICES.md in the source and desktop distributions for the local API',
     'and runtime components.',
@@ -567,6 +568,7 @@ if (args.includes('--notices')) {
     'For assets identified as MIT (AIDC Studio original), see assets/CREDITS.json and assets/LICENSE-MIT.txt.',
     '',
     rule, 'C. Licence texts', rule,
+    '----- Turbo colormap (Apache-2.0) -----', readFileSync(join(ROOT, 'LICENSES/Apache-2.0.txt'), 'utf8').trimEnd(), '',
     ...groupTexts(webList).map((t) => `\n----- ${t.pkgs.join(', ')} -----\n\n${t.body}\n`),
   ].join('\n');
   mkdirSync(join(ROOT, 'apps/web/public'), { recursive: true });

@@ -47,7 +47,7 @@ try {
     if (VENDOR_NAMES.some((re) => re.test(f))) errors.push(`E2 vendor-derived file name would be published: ${f}`);
   }
 
-  const MUST_PUBLISH = ['LICENSE', 'NOTICE', 'TRADEMARKS.md', 'THIRD_PARTY_NOTICES.md', 'apps/web/public/THIRD_PARTY_NOTICES.txt', 'apps/web/public/assets/CREDITS.json', 'apps/web/public/assets/LICENSE-MIT.txt',
+  const MUST_PUBLISH = ['LICENSE', 'LICENSES/Apache-2.0.txt', 'NOTICE', 'TRADEMARKS.md', 'THIRD_PARTY_NOTICES.md', 'apps/web/public/THIRD_PARTY_NOTICES.txt', 'apps/web/public/assets/CREDITS.json', 'apps/web/public/assets/LICENSE-MIT.txt',
     'apps/web/public/assets/models/generic_rack_orw_44ou_dlc.glb', 'apps/web/public/assets/thumbs/generic_rack_orw_44ou_dlc.png', 'apps/web/public/assets/usd/Generic/generic_rack_orw_44ou_dlc.usda'];
   for (const f of MUST_PUBLISH) {
     if (!existsSync(join(ROOT, f))) { warnings.push(`W0 expected publishable file is missing: ${f}`); continue; }

@@ -103,6 +103,5 @@ export interface McpSettingsView {
   restoreFailed: boolean;
   share: McpShare | null;
   chatgpt: string;
-  claude: string;
 }
 export type McpPublication = { share: McpShare; snapshot: McpSnapshot };
