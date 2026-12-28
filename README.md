@@ -46,6 +46,7 @@ Export bills of materials, cable schedules, drawings and 3D models from the same
 | --- | --- |
 | [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.22/aidc-studio-0.1.22-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
 | [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.22/aidc-studio-0.1.22-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
+| [Windows portable ZIP](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.22/aidc-studio-0.1.22-desktop-win64-portable.zip) | Extract the entire folder and run `AIDC Studio.exe`. |
 | macOS desktop ZIP: [Apple silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.22/aidc-studio-0.1.22-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.22/aidc-studio-0.1.22-desktop-macos-x64.zip) | On macOS 13 or later, extract the ZIP and move **AIDC Studio.app** to Applications. See [first-launch instructions](tools/release/README-RELEASE.md#macos--desktop). |
 
 Windows portable ZIPs are also available. GitHub lists a SHA-256 digest for each package. Check for a newer version in **Settings → About**. [Latest release](https://github.com/haanjack/AIDC-Studio/releases/latest) · [Package instructions](tools/release/README-RELEASE.md)
