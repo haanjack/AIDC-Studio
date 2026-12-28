@@ -21,6 +21,7 @@ export function McpSettings() {
   const [duration, setDuration] = useState<'temporary' | 'persistent'>();
   const [error, setError] = useState<'' | 'mcp.large' | 'mcp.error' | 'mcp.manual'>('');
   const [busy, setBusy] = useState(false);
+  const [client, setClient] = useState<'chatgpt' | 'claude'>('chatgpt');
   const [copied, setCopied] = useState(false);
   const code = useRef<HTMLPreElement>(null);
   const share = config?.share;
@@ -44,7 +45,7 @@ export function McpSettings() {
   const copy = async () => {
     setError('');
     try {
-      await navigator.clipboard.writeText(config.chatgpt);
+      await navigator.clipboard.writeText(config[client]);
       setCopied(true);
     } catch {
       code.current?.focus();
@@ -87,10 +88,14 @@ export function McpSettings() {
     {error && <p role="alert">{t(error)}</p>}
     <div className="row mcp-setup">
       <strong>{t('mcp.setup')}</strong>
+      <div role="group" aria-label={t('mcp.setup')}>
+        {(['chatgpt', 'claude'] as const).map(c => <button type="button" className="btn" key={c} data-mcp-client={c}
+          aria-pressed={client === c} onClick={() => { setClient(c); setCopied(false); setError(''); }}>{c === 'chatgpt' ? 'ChatGPT' : 'Claude Desktop'}</button>)}
+      </div>
       <button type="button" className="btn" data-mcp-copy aria-live="polite" onClick={() => void copy()}>{t(copied ? 'mcp.copied' : 'mcp.copy')}</button>
     </div>
-    <p className="hint">{t('mcp.chatgpt')}</p>
-    <pre tabIndex={0} aria-label={t('mcp.setup')} data-mcp-config ref={code}><code>{config.chatgpt}</code></pre>
+    <p className="hint">{t(`mcp.${client}`)}</p>
+    <pre tabIndex={0} aria-label={t('mcp.setup')} data-mcp-config ref={code}><code>{config[client]}</code></pre>
     <p className="hint">{t('mcp.example')}</p>
   </div>;
 }

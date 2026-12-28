@@ -195,11 +195,11 @@ async function checkMcp() {
       return [Math.round(x), Math.round(y)];
     }));
     const actions = await positions('.mcp-actions :is(select, button)');
-    const copy = await positions('.mcp-setup button');
-    assert.equal(copy.length, 1);
-    assert.equal(copy[0][0], actions.at(-1)[0]);
-    assert.equal(copy[0][0], (await positions('.settings-footer .btn'))[0][0]);
-    assert.equal(new Set(actions.map(([, y]) => y)).size, 1);
+    const clients = await positions('.mcp-setup button');
+    assert.equal(clients.length, 3);
+    assert.deepEqual(clients.map(([x]) => x), actions.map(([x]) => x));
+    assert.equal(clients[2][0], (await positions('.settings-footer .btn'))[0][0]);
+    for (const row of [actions, clients]) assert.equal(new Set(row.map(([, y]) => y)).size, 1);
     await el('[data-settings-tab=ai]').click();
     await el('[data-assistant-test]').waitFor();
     await checkActions();
@@ -210,12 +210,10 @@ async function checkMcp() {
     assert.equal(await text.evaluate(e => e.isContentEditable || e.matches('input,textarea')), false);
     const toml = await text.textContent();
     await shot('mcp-ko');
-    assert.ok(toml.includes('env = { ELECTRON_RUN_AS_NODE = "1" }'));
-    const cfg = {
-      command: JSON.parse(/^command = (.+)$/m.exec(toml)[1]),
-      args: JSON.parse(/^args = (.+)$/m.exec(toml)[1]),
-      env: { ELECTRON_RUN_AS_NODE: '1' },
-    };
+    await el('[data-mcp-client=claude]').click();
+    const cfg = JSON.parse(await text.textContent()).mcpServers.aidc_studio;
+    assert.ok(toml.includes(JSON.stringify(cfg.args)));
+    assert.equal(cfg.env.ELECTRON_RUN_AS_NODE, '1');
     await client.connect(new StdioClientTransport(cfg));
     const overview = (await query()).structuredContent;
     assert.equal(overview.projectTotals.gpus, 512);

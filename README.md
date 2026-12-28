@@ -64,7 +64,7 @@ npm run build
 npm run server
 ```
 
-For a source build, use **Preferences → MCP sharing** to give a desktop client read-only access to a design and its results. For the in-app assistant, choose **Preferences → AI connection → Find Ollama models**. [Local AI and MCP setup](docs/guides/USER-MANUAL-FEATURES.md#local-mcp)
+AIDC Studio supports ChatGPT desktop and Claude Desktop. Open **Preferences → MCP sharing**, select a duration and click **Share read-only**. Choose your client and copy its connection settings. For the in-app assistant, choose **Preferences → AI connection → Find Ollama models**. [Local AI and MCP setup](docs/guides/USER-MANUAL-FEATURES.md#local-mcp)
 
 ## Documentation
 
@@ -90,8 +90,6 @@ Catalogue entries distinguish public specifications, announced values and planni
 ## Licence
 
 [Apache 2.0-NC](LICENSE) makes the source available under specific restrictions. Section 10 excludes Anthropic and related parties and prohibits knowingly providing the work to them. Independent users may choose their own tools for their own non-Anthropic purposes. Earlier releases retain their original terms. Third-party components and separately licensed assets retain their own licenses.
-
-AIDC Studio provides MCP setup for ChatGPT desktop. Claude Desktop is no longer officially supported. The MCP server accepts manually configured connections regardless of client name.
 
 [Apache 2.0-NC](LICENSE) · [NOTICE](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 

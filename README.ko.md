@@ -64,7 +64,7 @@ npm run build
 npm run server
 ```
 
-소스에서 실행할 때는 **환경설정 → MCP 공유**에서 데스크톱 AI에 설계와 해석 결과를 읽기 전용으로 공유할 수 있습니다. 앱 안에서 로컬 모델을 쓰려면 **환경설정 → AI 연결 → Ollama 모델 찾기**를 선택하세요. [로컬 AI와 MCP 연결 방법](docs/guides/USER-MANUAL-FEATURES.ko.md#로컬-mcp)
+AIDC Studio는 ChatGPT 데스크톱과 Claude Desktop을 지원합니다. **환경설정 → MCP 공유**에서 공유 기간을 정하고 **읽기 전용 공유**를 누르세요. 사용할 앱을 선택하면 연결 설정을 복사할 수 있습니다. 앱 안에서 로컬 모델을 쓰려면 **환경설정 → AI 연결 → Ollama 모델 찾기**를 선택하세요. [로컬 AI와 MCP 연결 방법](docs/guides/USER-MANUAL-FEATURES.ko.md#로컬-mcp)
 
 ## 문서
 
@@ -77,7 +77,5 @@ npm run server
 카탈로그는 공개 사양, 발표 자료에 나온 수치, 설계 검토용 추정치를 구분합니다. 모델과 텍스처의 출처 및 라이선스는 자산 목록에서 확인할 수 있습니다. [자산 출처](apps/web/public/assets/CREDITS.json) · [벤치마크 출처](docs/INFERENCE-BENCHMARKS.md)
 
 AIDC Studio는 [Apache 2.0-NC](LICENSE) 조건으로 소스 코드를 공개합니다. 제10조는 Anthropic 등 적용 제외 대상에 이용 권한을 부여하지 않으며, 이들에게 코드를 알면서 제공하는 행위도 금지합니다. 독립적인 사용자는 Anthropic을 위한 작업이 아니라면 도구를 자유롭게 선택할 수 있습니다. 이전 배포본과 별도 라이선스가 있는 구성 요소 및 자산에는 기존 조건이 유지됩니다.
-
-AIDC Studio는 ChatGPT 데스크톱용 MCP 연결 설정을 제공합니다. Claude Desktop은 공식 지원 대상에서 제외했지만, 사용자가 직접 설정한 MCP 연결을 클라이언트 이름으로 차단하지 않습니다.
 
 [Apache 2.0-NC](LICENSE) · [NOTICE](NOTICE) · [제3자 라이선스](THIRD_PARTY_NOTICES.md) · [상표 안내](TRADEMARKS.md)

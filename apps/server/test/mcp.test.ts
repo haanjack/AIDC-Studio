@@ -37,13 +37,15 @@ async function publish(persistent = false) {
 }
 const stop = (id: string) => app.inject({ method: 'DELETE', url: '/api/mcp/' + id });
 const call = (name = 'aidc_design', args = {}) => client.callTool({ name, arguments: args });
-async function connect(target = client) {
+async function connect(target = client, format: 'chatgpt' | 'claude' = 'chatgpt') {
   const view = await status();
-  expect(view).not.toHaveProperty('claude');
-  const cfg = {
+  const toml = {
     command: JSON.parse(/^command = (.+)$/m.exec(view.chatgpt)![1]),
     args: JSON.parse(/^args = (.+)$/m.exec(view.chatgpt)![1]),
   };
+  const json = JSON.parse(view.claude).mcpServers.aidc_studio;
+  expect(json).toMatchObject(toml);
+  const cfg = format === 'claude' ? json : toml;
   await target.connect(new StdioClientTransport(cfg));
   return cfg.args[1] as string;
 }
@@ -138,11 +140,11 @@ it('previews only the selected published SU, checks grouping and never writes to
   expect((await preview({ unitIndex: 0 })).isError).toBe(true);
 });
 
-it('applies the same sharing and revocation rules to manually configured clients', async () => {
+it('applies the same sharing and revocation rules to ChatGPT and Claude Desktop configurations', async () => {
   const other = new Client({ name: 'Claude Desktop', version: 'test' });
   try {
     await connect();
-    await connect(other);
+    await connect(other, 'claude');
     const readOther = () => other.callTool({ name: 'aidc_design', arguments: {} });
     expect((await readOther()).isError).toBe(true);
     const grant = await publish();

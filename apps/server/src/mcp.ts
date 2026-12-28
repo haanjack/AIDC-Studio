@@ -23,13 +23,15 @@ function localOnly(req: FastifyRequest, reply: FastifyReply) {
   }
 }
 
-function clientConfig(locator: string): Pick<McpSettingsView, 'chatgpt'> {
+function clientConfig(locator: string): Pick<McpSettingsView, 'chatgpt' | 'claude'> {
   const command = process.execPath;
   const args = [join(import.meta.dirname, 'mcp-stdio.ts'), locator];
   const electron = !!process.versions.electron;
+  const env = electron ? { ELECTRON_RUN_AS_NODE: '1' } : undefined;
   return {
     chatgpt: ['[mcp_servers.aidc_studio]', 'command = ' + JSON.stringify(command),
       'args = ' + JSON.stringify(args), ...(electron ? ['env = { ELECTRON_RUN_AS_NODE = "1" }'] : [])].join('\n'),
+    claude: JSON.stringify({ mcpServers: { aidc_studio: { command, args, env } } }, null, 2),
   };
 }
 
