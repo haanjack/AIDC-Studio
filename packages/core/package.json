@@ -1,6 +1,6 @@
 {
   "name": "@aidc/core",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "private": true,
   "license": "LicenseRef-Apache-2.0-NC",
   "type": "module",
