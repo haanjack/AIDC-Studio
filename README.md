@@ -4,7 +4,7 @@
 
 [한국어](README.ko.md) · [Download](https://github.com/haanjack/AIDC-Studio/releases/latest) · [What's new](#whats-new) · [User guide](docs/guides/USER-MANUAL.md)
 
-[![AIDC Studio tour — a 1,008 GPU AMD Helios hall with 14 compute racks and shared coolant headers](docs/images/aidc-studio-hall.jpg)](https://haanjack.github.io/en/aidc-studio/?video=studio-tour)
+https://github.com/user-attachments/assets/f427a4f6-8759-482d-9ca9-a5121d51d9ea
 
 **[Studio tour · 3:12](https://haanjack.github.io/en/aidc-studio/?video=studio-tour)**
 
