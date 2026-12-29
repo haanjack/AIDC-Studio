@@ -4,27 +4,27 @@
 
 [English](README.md) · [다운로드](https://github.com/haanjack/AIDC-Studio/releases/latest) · [최신 변경점](#최신-변경점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
-[![AMD Helios 컴퓨트 랙 14대와 공용 냉각수 배관을 배치한 1,008 GPU 데이터 홀](docs/images/aidc-studio-hall-ko.jpg)](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour-ko.mp4?v=pd-power-slo)
+[![AMD Helios 컴퓨트 랙 14대와 공용 냉각수 배관을 배치한 1,008 GPU 데이터 홀](docs/images/aidc-studio-hall-ko.jpg)](https://haanjack.github.io/aidc-studio/?video=studio-tour)
 
-**[전체 영상 · 3분 47초](https://haanjack.github.io/AIDC-Studio-Media/videos/studio-tour-ko.mp4?v=pd-power-slo)**
+**[전체 영상 · 3분 12초](https://haanjack.github.io/aidc-studio/?video=studio-tour)**
 
-AMD Helios의 3랙·14랙 팟을 살펴봅니다. MI355X에서 DeepSeek-R1의 처리량과 전력을 비교하고, 32노드 단위로 2 SU에서 32 SU까지 확장합니다. 1,024 GPU·4 SU의 Rail 0에서 장비 장애와 복구를 확인합니다.
+Helios 랙 배치부터 MI355X의 DeepSeek-R1 추론과 전력 비교, CFD 단면 분석까지 살펴봅니다. 32노드 단위로 2 SU에서 32 SU까지 확장한 뒤 4 SU 구성에서 네트워크 장애를 재현하고 로컬 MCP 연결 설정을 확인합니다.
 
-[MI355X·Helios 규모별 토폴로지 · 35초](https://haanjack.github.io/AIDC-Studio-Media/videos/scale-ko.mp4?v=mi3xx-su32) · [예제 프로젝트 파일](examples/architecture/)
+[MI355X·Helios 규모별 토폴로지 · 43초](https://haanjack.github.io/aidc-studio/?video=scale) · [예제 프로젝트 파일](examples/architecture/)
 
 ## 기능별 데모
 
-전체 영상과 기능별 데모 7편 모두 한국어 자막이 있습니다. 미리보기를 누르면 무음 영상이 재생됩니다.
+미리보기를 누르면 프로젝트 페이지에서 영상 창이 열립니다. 전체 영상과 데모 8편은 한국어 자막이 있는 무음 영상입니다.
 
 | 설계할 때 확인할 내용 | 데모 |
 | --- | --- |
-| **SU를 데이터 홀에 어떻게 배치할까?**<br><br>GPU·CPU·스토리지 랙과 스위치, 냉각 장비를 하나의 SU로 구성합니다. 배치안을 계산해 적용하고, 평면도에서 랙 두 열을 확대한 뒤 3D에서 통로를 살펴봅니다. 상부 트레이에서 Helios 랙 전면 포트까지 배선을 따라간 뒤 관리 전용 랙도 살펴봅니다. | [![Helios 랙 상부의 트레이와 케이블 인입부](docs/media/planning.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/planning-ko.mp4?v=mi3xx-su32)<br>[SU 구성과 데이터 홀 배치 · 1분 40초](https://haanjack.github.io/AIDC-Studio-Media/videos/planning-ko.mp4?v=mi3xx-su32) |
-| **이 포트는 어디로 연결될까?**<br><br>MI355X 랙의 N8 서버에서 be3 포트를 선택하고, Rail 3에서 같은 400 Gb/s 광케이블이 리프 U19의 P4로 이어지는지 확인합니다. 서버 관리 포트에서 상부 트레이를 거쳐 스위치까지 배선을 따라간 뒤 워크로드에 필요한 대역폭을 점검합니다. | [![MI355X 랙의 서버 포트와 네트워크 연결](docs/media/network.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/network-ko.mp4?v=mi3xx-su32)<br>[포트·케이블·네트워크 · 1분 9초](https://haanjack.github.io/AIDC-Studio-Media/videos/network-ko.mp4?v=mi3xx-su32) |
-| **SU마다 서버가 어떻게 연결될까?**<br><br>MI355X 4 SU가 공용 스파인 10대를 사용합니다. Rail 0에서 SU 내부 배선과 포트를 확인하고 리프 한 대를 정지·복구합니다. | [![미리보기](docs/media/rail-topology.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/rail-topology-ko.mp4?v=mi3xx-su32)<br>[네트워크 토폴로지 · 36초](https://haanjack.github.io/AIDC-Studio-Media/videos/rail-topology-ko.mp4?v=mi3xx-su32) |
-| **케이블이나 NIC 장애가 학습에 어떤 영향을 줄까?**<br><br>MI355X 1,024 GPU·4 SU에서 30배속으로 학습을 재생하며 케이블과 NIC를 정지하고 복구합니다. | [![미리보기](docs/media/network-fault-replay-ko.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/network-fault-replay-ko.mp4?v=mi3xx-su32)<br>[케이블·NIC 장애 · 21초](https://haanjack.github.io/AIDC-Studio-Media/videos/network-fault-replay-ko.mp4?v=mi3xx-su32) |
-| **Prefill·Decode 구성에 따라 처리량과 전력이 어떻게 달라질까?**<br><br>먼저 MI355X GPU 96대에서 DeepSeek-R1의 사용자별 생성 속도와 전체 출력 처리량을 비교하는 곡선을 봅니다. 이어서 P/D 비율별 출력 처리량, 평균 IT 전력, 100만 토큰당 에너지를 비교합니다. 지연 목표를 고정한 시뮬레이션에서 P/D 복제본 구성을 조정하면 같은 출력에서 평균 IT 전력이 15.5% 줄고, 같은 140 kW IT 피크 상한에서 최대 출력이 34.4% 늘어납니다. 마지막에는 시간대별 설비 전력 분석을 살펴봅니다. | [![시간대별 IT 장비와 냉각 설비의 전력 수요](docs/media/workload-power.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/workload-power-ko.mp4?v=pd-power-slo)<br>[워크로드와 전력 · 1분 2초](https://haanjack.github.io/AIDC-Studio-Media/videos/workload-power-ko.mp4?v=pd-power-slo) |
-| **모든 랙에 냉각수가 충분히 공급될까?**<br><br>Helios 공용 배관을 살펴본 뒤 MI355X 설계에서 냉각수 분배 장치(CDU)의 포트를 선택합니다. 공급·환수 방향, 연결 배관과 계산 유량을 확인하고 랙별 온도와 홀 내부 기류를 살펴봅니다. [배관 배치 검증](docs/guides/TCS-ROUTING.md) | [![공용 배관과 계산 유량, 공기 온도 분포](docs/media/cooling.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/cooling-ko.mp4)<br>[수랭과 공기 흐름 · 1분 8초](https://haanjack.github.io/AIDC-Studio-Media/videos/cooling-ko.mp4) |
-| **512 GPU에서 1,024 GPU로 확장하면?**<br><br>2 SU와 4 SU의 배관을 비교합니다. 리프 한 대가 멈추면 Rail 0 업링크 용량이 60.8에서 45.6 Tb/s로 줄어듭니다. | [![미리보기](docs/media/what-if.webp)](https://haanjack.github.io/AIDC-Studio-Media/videos/what-if-ko.mp4?v=mi3xx-su32)<br>[설계 비교와 장애 대응 · 1분 13초](https://haanjack.github.io/AIDC-Studio-Media/videos/what-if-ko.mp4?v=mi3xx-su32) |
+| **SU를 데이터 홀에 어떻게 배치할까?**<br><br>최근 프로젝트의 평면도를 미리 보고 SU별 장비와 홀 공용 랙을 구분합니다. 3D에서 랙 설치 과정과 통로, 전면 배선을 살펴봅니다. | [![Helios 랙 상부의 트레이와 케이블 인입부](docs/media/planning.webp)](https://haanjack.github.io/aidc-studio/?video=planning)<br>[SU 구성과 데이터 홀 배치 · 58초](https://haanjack.github.io/aidc-studio/?video=planning) |
+| **이 포트는 어디로 연결될까?**<br><br>MI355X 랙의 N8 서버에서 be3 포트를 선택하고, Rail 3에서 같은 400 Gb/s 광케이블이 리프 U19의 P4로 이어지는지 확인합니다. 관리 포트와 Rail별 스위치 경로도 확인합니다. | [![MI355X 랙의 서버 포트와 네트워크 연결](docs/media/network.webp)](https://haanjack.github.io/aidc-studio/?video=network)<br>[포트·케이블·네트워크 · 1분](https://haanjack.github.io/aidc-studio/?video=network) |
+| **SU마다 서버가 어떻게 연결될까?**<br><br>MI355X 4 SU가 공용 스파인 10대를 사용합니다. Rail 0에서 SU 내부 배선과 포트를 확인하고 공유 스파인 한 대를 정지·복구합니다. | [![미리보기](docs/media/rail-topology-ko.webp)](https://haanjack.github.io/aidc-studio/?video=rail-topology)<br>[네트워크 토폴로지 · 27초](https://haanjack.github.io/aidc-studio/?video=rail-topology) |
+| **케이블이나 NIC 장애가 학습에 어떤 영향을 줄까?**<br><br>MI355X 1,024 GPU·4 SU에서 30배속으로 학습을 재생하며 케이블과 NIC를 정지하고 복구합니다. | [![미리보기](docs/media/network-fault-replay-ko.webp)](https://haanjack.github.io/aidc-studio/?video=network-fault-replay)<br>[케이블·NIC 장애 · 20초](https://haanjack.github.io/aidc-studio/?video=network-fault-replay) |
+| **Prefill·Decode 구성에 따라 처리량과 전력이 어떻게 달라질까?**<br><br>먼저 MI355X GPU 96대에서 DeepSeek-R1의 사용자별 생성 속도와 전체 출력 처리량을 비교하는 곡선을 봅니다. 이어서 P/D 비율별 출력 처리량, 평균 IT 전력, 100만 토큰당 에너지를 비교합니다. 지연 목표를 고정한 시뮬레이션에서 P/D 복제본 구성을 조정하면 같은 출력에서 평균 IT 전력이 15.5% 줄고, 같은 140 kW IT 피크 상한에서 최대 출력이 34.4% 늘어납니다. 마지막에는 시간대별 설비 전력 분석을 살펴봅니다. | [![같은 출력 처리량에서 MI355X 평균 IT 전력 비교](docs/media/workload-power-ko.webp)](https://haanjack.github.io/aidc-studio/?video=workload-power)<br>[워크로드와 전력 · 43초](https://haanjack.github.io/aidc-studio/?video=workload-power) |
+| **모든 랙에 냉각수가 충분히 공급될까?**<br><br>Helios 공용 배관을 살펴본 뒤 MI355X 설계에서 냉각수 분배 장치(CDU)의 포트를 선택합니다. 공급·환수 방향, 연결 배관과 계산 유량을 확인하고 랙별 온도와 홀 내부 기류를 살펴봅니다. [배관 배치 검증](docs/guides/TCS-ROUTING.md) | [![공용 배관과 계산 유량, 공기 온도 분포](docs/media/cooling.webp)](https://haanjack.github.io/aidc-studio/?video=cooling)<br>[수랭과 공기 흐름 · 1분 3초](https://haanjack.github.io/aidc-studio/?video=cooling) |
+| **스파인이나 CDU가 정지하면?**<br><br>4 SU에서 스파인 한 대를 정지하면 Rail 0 용량이 60.8에서 54.4 Tb/s로 줄어듭니다. 별도 2 SU 설계에서는 CDU 장애와 복구 과정에서 가용 GPU 수가 512개에서 256개까지 줄었다가 회복됩니다. | [![미리보기](docs/media/what-if-ko.webp)](https://haanjack.github.io/aidc-studio/?video=what-if)<br>[스파인과 CDU 장애 · 41초](https://haanjack.github.io/aidc-studio/?video=what-if) |
 
 시뮬레이션 수치는 계획 단계의 추정값입니다. 구매·시공 전에는 현장 조건과 장비별 요구사항을 확인하세요. [영상 파일 모음](https://github.com/haanjack/AIDC-Studio-Media) · [스토리지 시나리오](docs/guides/USER-MANUAL-FEATURES.ko.md) · [CDU 정지 실습](docs/guides/USER-MANUAL.ko.md)
 
