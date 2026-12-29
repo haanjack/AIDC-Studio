@@ -6,25 +6,61 @@
 
 https://github.com/user-attachments/assets/f427a4f6-8759-482d-9ca9-a5121d51d9ea
 
-**[Studio tour · 3:12](https://haanjack.github.io/en/aidc-studio/?video=studio-tour)**
+**Studio tour · 3:12**
 
 Start with Helios rack placement, compare DeepSeek-R1 inference and power on MI355X, and inspect CFD sections. Expand from two to 32 SUs of 32 hosts each, replay network faults on four SUs and review local MCP settings.
 
-[MI355X and Helios scale examples · 0:43](https://haanjack.github.io/en/aidc-studio/?video=scale) · [Example project files](examples/architecture/)
+[Example project files](examples/architecture/)
 
 ## Explore by task
 
-Select a preview to open the video player on the project page. The tour and eight demos are silent with English captions.
+Play each video here or use the full-screen control. All videos are silent with English captions. [Watch on the project page](https://haanjack.github.io/en/aidc-studio/?video=studio-tour)
 
-| Design question | Demo |
-| --- | --- |
-| **How does an SU fit in the hall?**<br><br>Preview the floor plan and distinguish per-SU equipment from shared racks. Follow rack installation, then inspect the aisle and front cabling in 3D. | [![Cable trays and rack entry points above a Helios row](docs/media/planning.webp)](https://haanjack.github.io/en/aidc-studio/?video=planning)<br>[SU design and data hall layout · 0:58](https://haanjack.github.io/en/aidc-studio/?video=planning) |
-| **Where does this port lead?**<br><br>Select port be3 on host N8 in an MI355X rack. Trace the same 400 Gb/s optical cable to port P4 on leaf U19 in the Rail 3 diagram. Inspect the management ports and isolate a rail to check the switch path. | [![Server ports and network links in an MI355X rack](docs/media/network.webp)](https://haanjack.github.io/en/aidc-studio/?video=network)<br>[Ports, cables and traffic · 1:00](https://haanjack.github.io/en/aidc-studio/?video=network) |
-| **How are the SUs wired?**<br><br>Four MI355X SUs share ten spines. Inspect the ports inside one SU on Rail 0, then take a shared spine offline and restore it. | [![Video preview](docs/media/rail-topology.webp)](https://haanjack.github.io/en/aidc-studio/?video=rail-topology)<br>[Network topology · 0:27](https://haanjack.github.io/en/aidc-studio/?video=rail-topology) |
-| **What does a cable or NIC failure do to training?**<br><br>Replay training at 30× on four MI355X SUs with 1,024 GPUs. Inject and recover cable and NIC faults. | [![Video preview](docs/media/network-fault-replay-en.webp)](https://haanjack.github.io/en/aidc-studio/?video=network-fault-replay)<br>[Cable and NIC failures · 0:20](https://haanjack.github.io/en/aidc-studio/?video=network-fault-replay) |
-| **How do Prefill and Decode affect throughput and power?**<br><br>Start with the interactivity–throughput curve for DeepSeek-R1 on 96 MI355X GPUs. Compare output throughput, mean IT power and energy per million tokens across P/D splits. With latency targets fixed, tuning P/D replicas cuts mean IT power by 15.5% at the same output rate. Under the same 140 kW IT peak limit, maximum output rises by 34.4% in the simulation. The demo ends with an hourly facility power study. | [![Mean IT power under matched output on MI355X](docs/media/workload-power.webp)](https://haanjack.github.io/en/aidc-studio/?video=workload-power)<br>[Workloads and power · 0:43](https://haanjack.github.io/en/aidc-studio/?video=workload-power) |
-| **Does coolant reach every rack?**<br><br>Inspect the Helios headers, then select a cooling distribution unit (CDU) port in the MI355X study. Read its direction, pipe and calculated flow, review rack temperatures and follow the air through the hall. [Routing checks](docs/guides/TCS-ROUTING.md) | [![Shared headers, calculated coolant flow and air temperature](docs/media/cooling.webp)](https://haanjack.github.io/en/aidc-studio/?video=cooling)<br>[Liquid cooling and airflow · 1:03](https://haanjack.github.io/en/aidc-studio/?video=cooling) |
-| **What happens during a spine or CDU outage?**<br><br>One spine outage reduces Rail 0 capacity from 60.8 to 54.4 Tb/s on four SUs. In a separate two-SU simulation, available GPUs drop from 512 to 256 before the CDU recovers. | [![Video preview](docs/media/what-if.webp)](https://haanjack.github.io/en/aidc-studio/?video=what-if)<br>[Spine and CDU outages · 0:41](https://haanjack.github.io/en/aidc-studio/?video=what-if) |
+### SU design and data hall layout · 0:58
+
+Preview the floor plan and distinguish per-SU equipment from shared racks. Follow rack installation, then inspect the aisle and front cabling in 3D.
+
+https://github.com/user-attachments/assets/7fc7e0b7-2489-4dfc-9572-93c0f86b2135
+
+### MI355X and Helios scale examples · 0:43
+
+https://github.com/user-attachments/assets/9a34b830-6b48-448d-bc4f-3ee9e449083b
+
+### Ports, cables and traffic · 1:00
+
+Select port be3 on host N8 in an MI355X rack. Trace the same 400 Gb/s optical cable to port P4 on leaf U19 in the Rail 3 diagram. Inspect the management ports and isolate a rail to check the switch path.
+
+https://github.com/user-attachments/assets/6bd8ae16-a4da-4906-a201-fc807c853cb2
+
+### Network topology · 0:27
+
+Four MI355X SUs share ten spines. Inspect the ports inside one SU on Rail 0, then take a shared spine offline and restore it.
+
+https://github.com/user-attachments/assets/8d5c9bc6-c847-42cb-bcd2-899a374c1933
+
+### Cable and NIC failures · 0:20
+
+Replay training at 30× on four MI355X SUs with 1,024 GPUs. Inject and recover cable and NIC faults.
+
+https://github.com/user-attachments/assets/a53b140b-5e9e-424c-b2b2-827b81f37652
+
+### Workloads and power · 0:43
+
+Start with the interactivity–throughput curve for DeepSeek-R1 on 96 MI355X GPUs. Compare output throughput, mean IT power and energy per million tokens across P/D splits. With latency targets fixed, tuning P/D replicas cuts mean IT power by 15.5% at the same output rate. Under the same 140 kW IT peak limit, maximum output rises by 34.4% in the simulation. The demo ends with an hourly facility power study.
+
+https://github.com/user-attachments/assets/4c3a682e-8c0f-4beb-8d70-55327895dc47
+
+### Liquid cooling and airflow · 1:03
+
+Inspect the Helios headers, then select a cooling distribution unit (CDU) port in the MI355X study. Read its direction, pipe and calculated flow, review rack temperatures and follow the air through the hall. [Routing checks](docs/guides/TCS-ROUTING.md)
+
+https://github.com/user-attachments/assets/abf6075b-7027-4b27-b3a1-5f03bde7d5a8
+
+### Spine and CDU outages · 0:41
+
+One spine outage reduces Rail 0 capacity from 60.8 to 54.4 Tb/s on four SUs. In a separate two-SU simulation, available GPUs drop from 512 to 256 before the CDU recovers.
+
+https://github.com/user-attachments/assets/ef6f5aa2-c4c1-42b5-a348-88d0b390f296
 
 The figures are model estimates for planning. Verify the selected design against site and equipment requirements before procurement or installation. [Download the videos](https://github.com/haanjack/AIDC-Studio-Media) · [Storage scenarios](docs/guides/USER-MANUAL-FEATURES.md#storage-network-scenarios) · [CDU rehearsal](docs/guides/USER-MANUAL.md#rehearse-a-cdu-outage)
 
