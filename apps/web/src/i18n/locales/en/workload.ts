@@ -1,6 +1,7 @@
 // Workload namespace (stream T6): blueprint explanation, grouped fields with "affects" hints, GPU shares, presets,
 // benchmark calibration, sizing and simulation result. Keys: 'workload.<area>.<element>' — ko/workload.ts has the same keys.
 const workload: Record<string, string> = {
+  'workload.pdPower.split': 'Prefill {prefill} / Decode {decode}',
   'workload.pdPower.joint.profile': "Draft model profile",
   'workload.pdPower.joint.simple': "Use cost coefficients",
   'workload.pdPower.joint.profileHint': "One unsharded draft model per decode replica on one shared GPU or one dedicated GPU from the pool. Uses target precision. Verify tokenizer compatibility and acceptance separately.",

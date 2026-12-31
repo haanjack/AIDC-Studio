@@ -62,7 +62,7 @@ export function StorageTrafficStudy({ project, workload, hall, nodes, network, r
       return { backend, installed, proposed };
     });
   }, [data, workload, input]);
-  const tr = (key: string) => t('storageStudy.' + key);
+  const tr = (key: string) => t(`storageStudy.${key}`);
   const change = (patch: Partial<StorageScenario>) => {
     const next = { ...input, ...patch };
     if (validStorageScenario(next)) setDraft(next);
@@ -89,13 +89,13 @@ export function StorageTrafficStudy({ project, workload, hall, nodes, network, r
   const status = (result: typeof plan) => tr(result.missingRack ? 'missingRack' : !result.fits ? 'short' : result.flows.length ? 'fit' : 'idle');
   const flowValue = (flow: typeof plan.flows[number]) => !flow.issue && flow.delivered > 0 ? num(flow.delivered, 3) : '0';
   const span = (seconds: number | null | undefined) => seconds == null ? '—' : t('storageStudy.seconds', { value: num(seconds, 2) });
-  const limiter = (f: typeof plan.flows[number]) => f.issue ? tr('issue.' + f.issue) : f.limits.map(k => tr('stage.' + k)).join(', ') || '—';
+  const limiter = (f: typeof plan.flows[number]) => f.issue ? tr(`issue.${f.issue}`) : f.limits.map(k => tr(`stage.${k}`)).join(', ') || '—';
   const comparison = (a: string, b: string) => input.extraRacks > 0 && a !== b ? a + ' → ' + b : b;
   const suggestions = [...new Set(plan.flows.flatMap(f => f.limits.map(k => sizingOptions[k])))];
   return <section className="rehearsal-workspace rehearsal-results storage-traffic" data-storage-traffic data-ro-allow>
     <div className="cable-heading"><div><h3>{tr('title')}</h3>
       <p className="hint">{t('storageStudy.scope', { hall: hall.name, workload: workload.name, hosts: data.clientHosts,
-        total: data.eligibleHosts, gpus: num(data.clientGpus), fabric: t('workload.storage.' + data.fabric), tech: data.fabricTech })}</p></div>
+        total: data.eligibleHosts, gpus: num(data.clientGpus), fabric: t(`workload.storage.${data.fabric}`), tech: data.fabricTech })}</p></div>
       <button className="btn sm" type="button" onClick={exportReport}>{tr('export')}</button>
     </div>
     <div className="rehearsal-fields">
@@ -104,22 +104,22 @@ export function StorageTrafficStudy({ project, workload, hall, nodes, network, r
         <option value="auto">{tr('autoFabric')}</option><option value="storage">{t('workload.storage.storage')}</option>
         <option value="frontend">{t('workload.storage.frontend')}</option></select></label>
       <label>{tr('backend')}<select name="backend" value={input.backend} onChange={e => change({ backend: e.target.value as StorageScenario['backend'] })}>
-        {storageBackends.map(id => <option key={id} value={id}>{tr('backend.' + id)}</option>)}</select></label>
+        {storageBackends.map(id => <option key={id} value={id}>{tr(`backend.${id}`)}</option>)}</select></label>
       {input.backend !== 'object' && <label>{tr('filesystem')}<select name="filesystem" value={input.filesystem}
         onChange={e => change({ filesystem: e.target.value as StorageScenario['filesystem'] })}>
         {rdmaFileSystems.map(id => <option key={id} value={id}>{fileSystems[id]}</option>)}</select></label>}
       {workload.inference && <label>{tr('cacheTier')}<select name="cacheTier" value={input.cacheTier}
         onChange={e => change({ cacheTier: e.target.value as StorageScenario['cacheTier'] })}>
-        {cacheTiers.map(id => <option key={id} value={id}>{tr('cache.' + id)}</option>)}</select></label>}
+        {cacheTiers.map(id => <option key={id} value={id}>{tr(`cache.${id}`)}</option>)}</select></label>}
       {workload.inference?.disaggregated && <label>{tr('pdRoute')}<select name="pdRoute" value={input.pdRoute}
         onChange={e => change({ pdRoute: e.target.value as StorageScenario['pdRoute'] })}>
         <option value="scaleOut">{tr('scaleOut')}</option><option value="shared">{tr('shared')}</option></select></label>}
       {workload.inference?.disaggregated && <label>{tr('pdPayload')}<select name="pdPayload" value={input.pdPayload}
         onChange={e => change({ pdPayload: e.target.value as StorageScenario['pdPayload'] })}>
-        {(['new', 'prefillRestore', 'full'] as const).map(id => <option key={id} value={id}>{tr('handoff.' + id)}</option>)}
+        {(['new', 'prefillRestore', 'full'] as const).map(id => <option key={id} value={id}>{tr(`handoff.${id}`)}</option>)}
       </select></label>}
     </div>
-    <p className="hint">{tr('path.' + input.backend)}</p>
+    <p className="hint">{tr(`path.${input.backend}`)}</p>
     <details open><summary>{tr('load')}</summary>
       <div className="rehearsal-fields">{fields('checkpointTB', 'writers', 'readers', 'copies', 'windowS', 'datasetGBps')}</div>
       {workload.inference && <><p className="hint">{t('storageStudy.kvBasis', { size: num(plan.kvGB * 1000, 2),
@@ -167,7 +167,7 @@ export function StorageTrafficStudy({ project, workload, hall, nodes, network, r
       <table><thead><tr><th>{tr('backend')}</th><th>{tr('current')} · tok/s</th>
         {input.extraRacks > 0 && <th>{tr('proposed')} · tok/s</th>}<th>{tr('limiter')}</th></tr></thead>
         <tbody>{serving.map(({ backend, installed, proposed }) =>
-          <tr key={backend}><th scope="row">{tr('backend.' + backend)}</th>
+          <tr key={backend}><th scope="row">{tr(`backend.${backend}`)}</th>
             <td>{num(installed.outputTokensPerSec, 1)}</td>
             {input.extraRacks > 0 && <td>{num(proposed.outputTokensPerSec, 1)}</td>}
             <td>{comparison(installed.limiter ? tr(installed.limiter) : tr('targetMet'),
@@ -183,14 +183,14 @@ export function StorageTrafficStudy({ project, workload, hall, nodes, network, r
       <thead><tr><th>{tr('flow')}</th><th>{tr('offered')}</th><th>{tr('currentRate')}</th>
         {input.extraRacks > 0 && <th>{tr('proposedRate')}</th>}<th>{tr('duration')}</th><th>{tr('limiter')}</th></tr></thead>
       <tbody>{plan.flows.map((f, i) => <tr key={f.id} data-storage-flow={f.id}>
-        <th scope="row">{tr('flow.' + f.id)}</th><td>{num(f.demand, 3)}</td><td>{flowValue(current.flows[i])}</td>
+        <th scope="row">{tr(`flow.${f.id}`)}</th><td>{num(f.demand, 3)}</td><td>{flowValue(current.flows[i])}</td>
         {input.extraRacks > 0 && <td>{flowValue(f)}</td>}<td>{comparison(span(current.flows[i].seconds), span(f.seconds))}</td>
         <td>{comparison(limiter(current.flows[i]), limiter(f))}</td></tr>)}</tbody>
     </table></div>}
-    {suggestions.length > 0 && <ul>{suggestions.map(key => <li key={key}>{tr('adjust.' + key)}</li>)}</ul>}
+    {suggestions.length > 0 && <ul>{suggestions.map(key => <li key={key}>{tr(`adjust.${key}`)}</li>)}</ul>}
     {plan.stages.length > 0 && <details><summary>{tr('stageTable')}{input.extraRacks > 0 && ' · ' + tr('proposed')}</summary><div className="table-wrap"><table>
       <thead><tr><th>{tr('stage')}</th><th>{tr('demand')}</th><th>{tr('served')}</th><th>{tr('ceiling')}</th><th>{tr('unit')}</th></tr></thead>
-      <tbody>{plan.stages.map(s => <tr key={s.id}><th scope="row">{tr('stage.' + s.id)}</th><td>{num(s.offered, 3)}</td>
+      <tbody>{plan.stages.map(s => <tr key={s.id}><th scope="row">{tr(`stage.${s.id}`)}</th><td>{num(s.offered, 3)}</td>
         <td>{num(s.delivered, 3)}</td><td>{num(s.capacity, 3)}</td><td>{s.id === 'gateway' ? 'ops/s' : 'GB/s'}</td></tr>)}</tbody>
     </table></div></details>}
     <p className="hint">{tr('basis')}</p>

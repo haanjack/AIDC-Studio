@@ -341,7 +341,10 @@ export function evaluateStorageScenario(hall: StorageScenarioHall, workload: Wor
       const load = flows.reduce((sum, flow) => sum + (flow.id in waits ? flow.demand * cost(flow) : 0), 0);
       const rho = load / (capacity[k] - background);
       const share = f.demand * cost(f) / inference.requestsPerSec / (capacity[k] - background);
-      const wait = rho >= 1 ? Infinity : share * rho / (2 * (1 - rho));
+      // Subtracting background traffic can round a saturated stage below 100%.
+      // Compare headroom at the scale of the original capacity before dividing.
+      const saturated = Number.isFinite(capacity[k]) && capacity[k] - background - load <= 8 * Number.EPSILON * capacity[k];
+      const wait = saturated ? Infinity : share * rho / (2 * (1 - rho));
       seconds = Math.max(seconds, service);
       elapsed = Math.max(elapsed, service + wait);
     }

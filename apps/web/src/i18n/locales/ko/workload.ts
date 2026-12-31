@@ -1,5 +1,6 @@
 // Workload 네임스페이스 (스트림 T6). 키 목록은 en/workload.ts와 같아야 합니다.
 const workload: Record<string, string> = {
+  'workload.pdPower.split': 'Prefill {prefill} / Decode {decode}',
   'workload.pdPower.joint.profile': "드래프터 메모리·연산 모델",
   'workload.pdPower.joint.simple': "기존 비용 계수 사용",
   'workload.pdPower.joint.profileHint': "Decode 복제본마다 드래프터 한 개를 같은 GPU 그룹의 한 장 또는 풀 안의 전용 GPU 한 장에 둡니다. 타깃과 같은 정밀도입니다. 토크나이저 호환성과 수락률은 별도로 확인하세요.",

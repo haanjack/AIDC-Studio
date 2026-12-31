@@ -819,7 +819,7 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
       decodeTp: decode.tp, decodePp: decode.pp, decodeEp: decode.ep, decodeCp: decode.cp,
       decodeExpertMapping: decode.expertMapping ?? 'shared',
       maxBatch: bStar,
-      draftBusy: Math.min(1, draftSeconds(bStar) / tpot(bStar)),
+      ...(drafter ? { draftBusy: Math.min(1, draftSeconds(bStar) / tpot(bStar)) } : {}),
       decodeTokPerSecPerInstance: decodeRate,
       modeledOutputTokensPerSecPerGpu,
       designOutputTokensPerSecPerGpu,

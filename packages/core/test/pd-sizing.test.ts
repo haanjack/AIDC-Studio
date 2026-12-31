@@ -34,6 +34,10 @@ describe('Joint offloading and parallelism', () => {
     const original = structuredClone(w);
     const settings = { ...jointDefaults, copyMsPerGB: 5, joulesPerGB: 20, draftTokens: 3, acceptancePct: 80, draftWatts: 100 };
     expect(analyzeJointPd(project, w, 60, h.id, { ...settings, acceptancePct: 101 })).toBeUndefined();
+    expect(analyzeJointPd(project, w, NaN, h.id, settings)).toBeUndefined();
+    const constrained = analyzeJointPd(project, w, 1, h.id, { ...settings, stepPct: 50 })!;
+    expect(constrained.best).toBeUndefined();
+    expect(constrained.rows.every(row => !row.point)).toBe(true);
     const result = analyzeJointPd(project, w, 60, h.id, settings)!;
     expect(result.rows.map(r => r.restorePct)).toEqual([0, 22.5, 45, 67.5, 90]);
     expect(result.best?.point?.output).toBe(Math.max(...result.rows.map(r => r.point!.output)));
@@ -47,6 +51,8 @@ describe('Joint offloading and parallelism', () => {
     const both = analyzeJointPd(project, w, 60, h.id, compare)!;
     expect(both.rows).toHaveLength(6);
     for (const { placement, point } of both.rows) {
+      expect(point!.meanKW).toBeCloseTo(point!.trace.reduce((sum, t) => sum + t.powerKW, 0) / point!.trace.length);
+      expect(point!.peakKW).toBe(Math.max(...point!.trace.map(t => t.powerKW)));
       const info = point!.draftInfo!;
       expect(info.weights).toBeCloseTo(9.6);
       expect(info.extraGpus).toBe(placement === 'shared' ? 0 : point!.decode.dp);

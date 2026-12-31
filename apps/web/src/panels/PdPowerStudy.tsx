@@ -58,7 +58,7 @@ function PowerComparison({ points, by, peakLimitKW, targetOutput }: {
 type Accounting = 'service' | 'queue' | 'full';
 function KvSweep({ study, accounting, budget }: { accounting: Accounting; budget: number; study: NonNullable<PdPowerReport['sweep']> }) {
   const { t } = useI18n();
-  const tr = (key: string) => t('workload.pdPower.kv.' + key);
+  const tr = (key: string) => t(`workload.pdPower.kv.${key}`);
   const ms = (v?: number) => v == null ? '—' : fmt2(v);
   const series = [...new Set(study.rows.map(row => row.context))].map((context, i) => ({
     key: String(context), name: fmtInt(context) + ' tokens', color: ['var(--series-1)', 'var(--warning)', 'var(--series-3)'][i],
@@ -71,7 +71,7 @@ function KvSweep({ study, accounting, budget }: { accounting: Accounting; budget
   });
   return <section className="card" data-kv-sweep>
     <h5>{tr('title')} · {tr(accounting)} · {power(budget)}</h5>
-    <p>Prefill {topology(study.prefill)} / Decode {topology(study.decode)}</p>
+    <p>{t('workload.pdPower.split', { prefill: topology(study.prefill), decode: topology(study.decode) })}</p>
     <p className="hint">{tr('method')}</p>
     <div className="pd-comparison-charts">
       <div><h5>{tr('max')}</h5>
@@ -83,7 +83,7 @@ function KvSweep({ study, accounting, budget }: { accounting: Accounting; budget
       { key: 'input', header: tr('input'), num: true, render: r => fmtInt(r.context) },
       { key: 'hit', header: tr('hit'), num: true, render: r => fmt1(r.hit) + '%' },
       { key: 'max', header: tr('max'), num: true, render: r => <>{r.maxOutput ? output(r.maxOutput) : '—'}
-        {r.ioLimiter && <div className="hint">{t('storageStudy.' + r.ioLimiter)}</div>}</> },
+        {r.ioLimiter && <div className="hint">{t(`storageStudy.${r.ioLimiter}`)}</div>}</> },
       { key: 'power', header: tr('power'), num: true, render: r => r.meanKW == null ? '—' : power(r.meanKW) },
       { key: 'common', header: tr('common'), num: true, render: r => r.commonKW == null ? '—' : output(r.commonOutput!) + ' · ' + power(r.commonKW) },
       ...(accounting === 'full' ? [{ key: 'storage', header: tr('rack'), num: true,
@@ -107,7 +107,7 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
   const [peakLimitKW, setPeakLimitKW] = useState(140);
   const [accounting, setAccounting] = useState<Accounting>('full');
   const [settings, configure] = useState<JointSettings>(jointDefaults);
-  const jt = (key: string) => t('workload.pdPower.joint.' + key);
+  const jt = (key: string) => t(`workload.pdPower.joint.${key}`);
   const [storageSelection, selectStorage] = useState('');
   const storageHalls = project.halls.filter(hall => Array.isArray(workload.storageScenarios) && workload.storageScenarios.some(row => row?.hallId === hall.id));
   const storageHallId = storageHalls.find(hall => hall.id === storageSelection)?.id;
@@ -156,7 +156,7 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
   const joint = result?.joint;
   const best = joint?.best;
   const scenario = storageHallId && workload.storageScenarios?.find(s => s?.hallId === storageHallId)?.input;
-  const fields = (keys: Exclude<keyof JointSettings, 'placement' | 'modelId'>[]) => keys.map(key => <NumberField key={key}
+  const fields = (keys: Exclude<keyof JointSettings, 'placement' | 'modelId' | 'stepPct'>[]) => keys.map(key => <NumberField key={key}
     label={jt(key)} value={settings[key] ?? 0} min={0} max={key === 'draftTokens' ? 16 : key === 'acceptancePct' ? 100 : 1e6}
     step={key === 'draftTokens' ? 1 : 'any'} validate={key === 'draftTokens' ? Number.isInteger : undefined}
     onChange={v => configure(prev => ({ ...prev, [key]: v }))}/>);
@@ -188,7 +188,7 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
     </label>}
     {storageHallId && <label className="row wrap" data-ro-allow>{t('workload.pdPower.kv.scope')}
       <select name="accounting" value={accounting} onChange={e => setAccounting(e.target.value as Accounting)}>
-        {['service', 'queue', 'full'].map(mode => <option key={mode} value={mode}>{t('workload.pdPower.kv.' + mode)}</option>)}
+        {(['service', 'queue', 'full'] as const).map(mode => <option key={mode} value={mode}>{t(`workload.pdPower.kv.${mode}`)}</option>)}
       </select>
     </label>}
     {scenario && scenario.cacheTier !== 'off' && <section className="card" data-joint-study data-ro-allow>
@@ -224,7 +224,7 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
           {joint.sampled && t('workload.pdPower.sampled')}</p> : <p>{t('workload.pdPower.joint.summary', { n: fmtInt(joint.evaluated), hit: fmt1(joint.hit),
           tokens: fmt2(joint.draft.accepted), factor: fmt2(joint.draft.factor) })} {joint.sampled && t('workload.pdPower.sampled')}</p>}
         {best?.point ? <p className="pd-power-result"><strong>{jt('winner')} · {output(best.point.output)}</strong>
-          <span>{best.placement && jt(best.placement) + ' · '}KV {best.fraction}% · Prefill {topology(best.point.prefill)} / Decode {topology(best.point.decode)}</span>
+          <span>{best.placement && jt(best.placement) + ' · '}KV {best.fraction}% · {t('workload.pdPower.split', { prefill: topology(best.point.prefill), decode: topology(best.point.decode) })}</span>
         </p> : <p role="status">{t('workload.pdPower.noPass')}</p>}
         <DataTable rows={joint.rows} rowKey={r => (r.placement ?? '') + r.fraction} columns={[
           ...(joint.compare ? [{ key: 'placement', header: jt('where'), render: (r: typeof joint.rows[number]) => jt(r.placement!) }] : []),
@@ -258,10 +258,10 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
     {report && <>
       <p className="hint">{t('workload.pdPower.basis')}</p>
       {report.storage && <p role="status">{t('workload.pdPower.io', {
-        hall: report.storage.hall, tier: t('storageStudy.cache.' + report.storage.tier),
-        backend: t('storageStudy.backend.' + report.storage.backend),
+        hall: report.storage.hall, tier: t(`storageStudy.cache.${report.storage.tier}`),
+        backend: t(`storageStudy.backend.${report.storage.backend}`),
         rate: output(report.storage.target.outputTokensPerSec),
-      })} {report.storage.target.limiter && t('storageStudy.' + report.storage.target.limiter)}</p>}
+      })} {report.storage.target.limiter && t(`storageStudy.${report.storage.target.limiter}`)}</p>}
       {report.minimumPeak && <p data-pd-minimum-peak>{t('workload.pdPower.minimumPeak', {
         target: output(targetOutput), peak: power(report.minimumPeak.peakKW),
         p: topology(report.minimumPeak.prefill), d: topology(report.minimumPeak.decode),

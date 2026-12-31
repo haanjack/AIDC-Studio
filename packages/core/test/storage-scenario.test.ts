@@ -35,6 +35,11 @@ describe('storage network and GPU traffic', () => {
     expect(busy.storageKW).toBeCloseTo(7 + 8 * (1 + 10 * gb) / 64);
     expect(busy.queue?.readMs).toBeCloseTo(25);
     expect(busy.queue?.writeMs).toBe(0);
+    // At exactly 100% utilization the steady-state queue has no finite mean.
+    for (const datasetGBps of [0, 1, 10, 16]) {
+      expect(run({ ...s, datasetGBps, fabricCapGBps: datasetGBps + 10 * gb }).queue).toBeUndefined();
+    }
+    expect(run({ ...s, fabricCapGBps: 1 + 10.01 * gb }).queue!.readMs).toBeGreaterThan(1000);
     expect(run({ ...s, fabricCapGBps: 1 + 9 * gb }).queue).toBeUndefined();
     expect(run({ ...s, fabricCapGBps: 1 + 40 * gb }).queue!.readMs).toBeLessThan(25);
   });
