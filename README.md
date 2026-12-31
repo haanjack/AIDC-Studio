@@ -4,11 +4,11 @@
 
 [한국어](README.ko.md) · [Download](https://github.com/haanjack/AIDC-Studio/releases/latest) · [What's new](#whats-new) · [User guide](docs/guides/USER-MANUAL.md)
 
-https://github.com/user-attachments/assets/f427a4f6-8759-482d-9ca9-a5121d51d9ea
+https://github.com/user-attachments/assets/06d083cc-6242-43dc-b9f0-fa3ba9bbdf72
 
-**Studio tour · 3:12**
+**Studio tour · 2:51**
 
-Start with Helios rack placement, compare DeepSeek-R1 inference and power on MI355X, and inspect CFD sections. Expand from two to 32 SUs of 32 hosts each, replay network faults on four SUs and review local MCP settings.
+Start with Helios rack placement, compare DeepSeek-R1 inference and power on MI355X, and inspect CFD sections. Replay network faults on four SUs and review local MCP settings.
 
 [Example project files](examples/architecture/)
 
@@ -22,9 +22,9 @@ Preview the floor plan and distinguish per-SU equipment from shared racks. Follo
 
 https://github.com/user-attachments/assets/7fc7e0b7-2489-4dfc-9572-93c0f86b2135
 
-### MI355X and Helios scale examples · 0:43
+### MI355X and Helios scale examples · 0:35
 
-https://github.com/user-attachments/assets/9a34b830-6b48-448d-bc4f-3ee9e449083b
+https://github.com/user-attachments/assets/d903bae9-669a-4dea-a550-fba1d1fdb89a
 
 ### Ports, cables and traffic · 1:00
 
@@ -56,11 +56,11 @@ Inspect the Helios headers, then select a cooling distribution unit (CDU) port i
 
 https://github.com/user-attachments/assets/abf6075b-7027-4b27-b3a1-5f03bde7d5a8
 
-### Spine and CDU outages · 0:41
+### Spine and CDU outages · 0:34
 
 One spine outage reduces Rail 0 capacity from 60.8 to 54.4 Tb/s on four SUs. In a separate two-SU simulation, available GPUs drop from 512 to 256 before the CDU recovers.
 
-https://github.com/user-attachments/assets/ef6f5aa2-c4c1-42b5-a348-88d0b390f296
+https://github.com/user-attachments/assets/6f7e70f4-0059-48b3-a945-32d1beb81997
 
 The figures are model estimates for planning. Verify the selected design against site and equipment requirements before procurement or installation. [Download the videos](https://github.com/haanjack/AIDC-Studio-Media) · [Storage scenarios](docs/guides/USER-MANUAL-FEATURES.md#storage-network-scenarios) · [CDU rehearsal](docs/guides/USER-MANUAL.md#rehearse-a-cdu-outage)
 

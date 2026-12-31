@@ -4,11 +4,11 @@
 
 [English](README.md) · [다운로드](https://github.com/haanjack/AIDC-Studio/releases/latest) · [최신 변경점](#최신-변경점) · [사용 설명서](docs/guides/USER-MANUAL.ko.md)
 
-https://github.com/user-attachments/assets/f1a7db7d-d7f6-4fd3-8b03-f0f6cafa54ea
+https://github.com/user-attachments/assets/b4df15b4-b040-4126-9c7c-98bdc62553b1
 
-**전체 영상 · 3분 12초**
+**전체 영상 · 2분 50초**
 
-Helios 랙 배치부터 MI355X의 DeepSeek-R1 추론과 전력 비교, CFD 단면 분석까지 살펴봅니다. 32노드 단위로 2 SU에서 32 SU까지 확장한 뒤 4 SU 구성에서 네트워크 장애를 재현하고 로컬 MCP 연결 설정을 확인합니다.
+Helios 랙 배치부터 MI355X의 DeepSeek-R1 추론과 전력 비교, CFD 단면 분석까지 살펴봅니다. 4 SU 구성에서 네트워크 장애를 재현하고 로컬 MCP 연결 설정을 확인합니다.
 
 [예제 프로젝트 파일](examples/architecture/)
 
@@ -22,9 +22,9 @@ Helios 랙 배치부터 MI355X의 DeepSeek-R1 추론과 전력 비교, CFD 단�
 
 https://github.com/user-attachments/assets/36650387-f9f0-4968-b7a5-49476d3285a3
 
-### MI355X·Helios 규모별 토폴로지 · 43초
+### MI355X·Helios 규모별 토폴로지 · 35초
 
-https://github.com/user-attachments/assets/ca971c8a-9ac8-4025-b69f-8fdd8c5bb941
+https://github.com/user-attachments/assets/b1599d1e-3061-43e4-bfa4-da6911b1ac54
 
 ### 포트·케이블·네트워크 · 1분
 
@@ -56,11 +56,11 @@ Helios 공용 배관을 살펴본 뒤 MI355X 설계에서 냉각수 분배 장�
 
 https://github.com/user-attachments/assets/0d7dbcfc-07b3-4ac7-b9c1-db9578708bbd
 
-### 스파인과 CDU 장애 · 41초
+### 스파인과 CDU 장애 · 34초
 
 4 SU에서 스파인 한 대를 정지하면 Rail 0 용량이 60.8에서 54.4 Tb/s로 줄어듭니다. 별도 2 SU 설계에서는 CDU 장애와 복구 과정에서 가용 GPU 수가 512개에서 256개까지 줄었다가 회복됩니다.
 
-https://github.com/user-attachments/assets/8128c236-f09b-4105-a6f1-d728bd239289
+https://github.com/user-attachments/assets/f797f9f8-6e1d-4687-bf11-cfb3f8d45c3b
 
 시뮬레이션 수치는 계획 단계의 추정값입니다. 구매·시공 전에는 현장 조건과 장비별 요구사항을 확인하세요. [영상 파일 모음](https://github.com/haanjack/AIDC-Studio-Media) · [스토리지 시나리오](docs/guides/USER-MANUAL-FEATURES.ko.md) · [CDU 정지 실습](docs/guides/USER-MANUAL.ko.md)
 
