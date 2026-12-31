@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeNetwork, buildComputeInventory, cableTypes, createGpuExampleProject, defaultStorageScenario, evaluateStorageScenario,
-  findCatalogItem, inferenceKvPayload, storageScenarioHall, validStorageScenario, type StorageScenario, type WorkloadBlueprint } from '../src/index.ts';
+  findCatalogItem, inferenceKvPayload, storageScenarioHall, storageServingLimit, validStorageScenario, type StorageScenario, type WorkloadBlueprint } from '../src/index.ts';
+
+import { storagePromptPlan } from '../src/engines/storageScenario.ts';
+import { inferencePromptTokens, storagePrompt } from '../src/workload/inference.ts';
 
 function fixture(gpu: 'mi355x' | 'gb300-nvl72' = 'mi355x') {
   const project = createGpuExampleProject(gpu, gpu === 'mi355x' ? 512 : 144);
@@ -22,6 +25,48 @@ function fixture(gpu: 'mi355x' | 'gb300-nvl72' = 'mi355x') {
 }
 
 describe('storage network and GPU traffic', () => {
+  it('charges only the selected handoff to scale-out after restoring KV', () => {
+    const { w, input } = fixture();
+    const inf = { ...w.inference!, disaggregated: true, cachedPrefixTokens: 256 };
+    const prompt = inferencePromptTokens(inf);
+    const scenario = { ...input, cacheTier: 'storage' as const, restorePct: 50 };
+    for (const [pdPayload, tokens] of [['new', 384], ['prefillRestore', 768], ['full', 1024]] as const) {
+      for (const pdRoute of ['shared', 'scaleOut'] as const) {
+        const plan = storagePromptPlan(prompt, { ...scenario, pdPayload, pdRoute });
+        expect(plan.handoff).toBe(tokens);
+        expect(inferencePromptTokens({ ...inf, [storagePrompt]: plan })).toMatchObject({
+          gpuCached: 256, remoteCached: 384, uncached: 384, transfer: pdRoute === 'shared' ? 0 : tokens,
+        });
+      }
+    }
+  });
+
+  it('reserves background I/O, limits output by restore bytes and blocks unverified direct storage', () => {
+    const { project, hall, nodes, network, input, w } = fixture();
+    const data = storageScenarioHall(project, hall, nodes, network, input);
+    const scenario = { ...input, cacheTier: 'storage' as const, restorePct: 100, datasetGBps: 2, fabricCapGBps: 3 };
+    const result = storageServingLimit(data, w, scenario, 10);
+    const payload = inferenceKvPayload(w, 1024).gb;
+    expect(result.requestsPerSec).toBeCloseTo(1 / payload, 6);
+    expect(result.outputTokensPerSec).toBeCloseTo(w.inference!.outputTokens / payload, 4);
+    expect(result.limiter).toBe('stage.fabricRx');
+    expect(storageServingLimit(data, w, { ...scenario, extraRacks: 2 }, 10)).toEqual(result);
+    expect(storageServingLimit(data, w, { ...scenario, backend: 'gds', gdsConfirmed: true }, 10))
+      .toMatchObject({ requestsPerSec: 0, limiter: 'issue.gds' });
+    expect(storageServingLimit(data, w, { ...scenario, datasetGBps: 0 }, 10).requestsPerSec).toBe(10);
+  });
+
+  it('uses host staging only on the staged path and accounts for retained KV capacity', () => {
+    const { project, hall, nodes, network, input, w } = fixture('gb300-nvl72');
+    const data = storageScenarioHall(project, hall, nodes, network, input);
+    const staged = { ...input, cacheTier: 'storage' as const, restorePct: 50, stagingPerHostGBps: 0 };
+    expect(storageServingLimit(data, w, staged, 10).requestsPerSec).toBe(0);
+    const direct = { ...staged, backend: 'gds' as const, gdsConfirmed: true };
+    expect(storageServingLimit(data, w, direct, 10).requestsPerSec).toBe(10);
+    expect(storageServingLimit(data, w, { ...direct, warmCacheGB: 1e10 }, 10))
+      .toMatchObject({ requestsPerSec: 0, limiter: 'cacheCapacity' });
+  });
+
   it('shares media for reads and writes, uses both NIC directions and preserves a fixed uplink after adding racks', () => {
     const { run } = fixture();
     const burst = { checkpointTB: 1, readers: 1, windowS: 10 };

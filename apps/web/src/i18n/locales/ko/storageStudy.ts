@@ -1,4 +1,8 @@
 const storageStudy: Record<string, string> = {
+  'storageStudy.outputTitle': 'KV 오프로딩 경로별 출력 상한',
+  'storageStudy.cacheCapacity': '캐시 또는 데이터 보관 용량 부족',
+  'storageStudy.targetMet': '목표 충족',
+  'storageStudy.outputBasis': '데이터셋과 체크포인트의 요구량을 유지하며 KV 읽기·쓰기와 P/D 전송을 함께 처리할 수 있는 출력입니다. 목표 요청률까지 계산합니다. 저장한 조건은 P/D 전력 비교에서 선택할 수 있습니다.',
   'storageStudy.pdPayload': '디코드에 넘길 KV',
   'storageStudy.handoff.new': '새 KV만 전송 · 디코드에서 복원',
   'storageStudy.handoff.prefillRestore': '새 KV와 복원한 KV 전송 · 프리필에서 복원',

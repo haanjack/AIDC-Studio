@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { cacheTiers, defaultStorageScenario, evaluateStorageScenario, rdmaFileSystems, storageBackends,
-  storageScenarioHall, validStorageScenario, type ComputeNode, type Hall, type NetworkAnalysis, type Project,
+  storageServingLimit, storageScenarioHall, validStorageScenario, type ComputeNode, type Hall, type NetworkAnalysis, type Project,
   type StorageScenario, type WorkloadBlueprint } from '@aidc/core';
 import { downloadText } from '../app/api.ts';
 import { useI18n } from '../i18n/index.ts';
@@ -52,6 +52,16 @@ export function StorageTrafficStudy({ project, workload, hall, nodes, network, r
     [project, hall, nodes, network, activeHosts, accessFabric, libraryVersion]);
   const current = useMemo(() => evaluateStorageScenario(data, workload, input, 0), [data, workload, input]);
   const plan = useMemo(() => input.extraRacks ? evaluateStorageScenario(data, workload, input) : current, [data, workload, input, current]);
+  const serving = useMemo(() => {
+    const rate = workload.inference?.requestsPerSec;
+    if (!rate || !Number.isFinite(rate) || rate < 0 || input.cacheTier !== 'storage') return [];
+    return storageBackends.map(backend => {
+      const scenario = { ...input, backend };
+      const installed = storageServingLimit(data, workload, scenario, rate, 0);
+      const proposed = input.extraRacks ? storageServingLimit(data, workload, scenario, rate) : installed;
+      return { backend, installed, proposed };
+    });
+  }, [data, workload, input]);
   const tr = (key: string) => t('storageStudy.' + key);
   const change = (patch: Partial<StorageScenario>) => {
     const next = { ...input, ...patch };
@@ -74,7 +84,7 @@ export function StorageTrafficStudy({ project, workload, hall, nodes, network, r
     workloadId: workload.id, workloadName: workload.name, hallId: hall.id, fabric: data.fabric, fabricTech: data.fabricTech,
     clientHosts: data.clientHosts, clientGpus: data.clientGpus, model: workload.model, inference: workload.inference,
     storageInventory: data.targets.map(({ item, wiredGBps }) => ({ catalogId: item.id, wiredGBps, storage: item.storage })),
-    inputs: input, current, proposed: plan,
+    inputs: input, current, proposed: plan, serving,
   }, null, 2), 'storage-scenario.json', 'application/json');
   const status = (result: typeof plan) => tr(result.missingRack ? 'missingRack' : !result.fits ? 'short' : result.flows.length ? 'fit' : 'idle');
   const flowValue = (flow: typeof plan.flows[number]) => !flow.issue && flow.delivered > 0 ? num(flow.delivered, 3) : '0';
@@ -152,6 +162,18 @@ export function StorageTrafficStudy({ project, workload, hall, nodes, network, r
             sustained: num(result.inferenceIO.sustainableRps, 2), target: num(result.inferenceIO.targetRps, 2) })}</p>}
         </div>)}
     </dl>
+    {serving.length > 0 && <div className="table-wrap" data-storage-serving>
+      <h4>{tr('outputTitle')}</h4>
+      <table><thead><tr><th>{tr('backend')}</th><th>{tr('current')} · tok/s</th>
+        {input.extraRacks > 0 && <th>{tr('proposed')} · tok/s</th>}<th>{tr('limiter')}</th></tr></thead>
+        <tbody>{serving.map(({ backend, installed, proposed }) =>
+          <tr key={backend}><th scope="row">{tr('backend.' + backend)}</th>
+            <td>{num(installed.outputTokensPerSec, 1)}</td>
+            {input.extraRacks > 0 && <td>{num(proposed.outputTokensPerSec, 1)}</td>}
+            <td>{comparison(installed.limiter ? tr(installed.limiter) : tr('targetMet'),
+              proposed.limiter ? tr(proposed.limiter) : tr('targetMet'))}</td></tr>)}</tbody>
+      </table><p className="hint">{tr('outputBasis')}</p>
+    </div>}
     {plan.storageShortTB > 0 && <p role="status">{t('storageStudy.capacityGap', { value: num(plan.storageShortTB, 3) })}</p>}
     {plan.inferenceIO && plan.inferenceIO.spillBacklogGBps > 1e-9 && <p className="hint">{t('storageStudy.backlog', {
       rate: num(plan.inferenceIO.spillBacklogGBps, 3) })}</p>}

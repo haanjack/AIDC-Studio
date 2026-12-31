@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  analyzeControlledPdComparison, analyzePdPowerStudy, analyzePdSizing, analyzeWorkload, applyModelPreset, applyWorkloadPatch, createGpuExampleProject,
+  defaultStorageScenario, inferenceKvPayload, analyzeControlledPdComparison, analyzePdPowerStudy, analyzePdSizing, analyzeWorkload, applyModelPreset, applyWorkloadPatch, createGpuExampleProject,
   findModelPreset, pdProductionLimit, pdSizingPatch, simulatePdProduction, workloadPatchChanges, type InferenceXBaseline, type PdProductionModel,
 } from '../src/index.ts';
 import { llamaInferenceWorkload } from './llama-inference-fixture.ts';
@@ -98,6 +98,31 @@ describe('Prefill and decode sizing', () => {
       expect(point.tpotMs).toBeLessThanOrEqual(inference.tpotSloMs);
     }
     expect(analyzePdPowerStudy(project, workload, 1)?.sameBudget).toEqual({});
+  });
+
+  it('sizes peak IT at fixed demand independently of the cap and respects installed KV throughput', () => {
+    const { project, workload, inference } = servingExample(128);
+    workload.gpuShare = .25;
+    inference.requestsPerSec = 16;
+    const hall = project.halls[0];
+    const input = { ...defaultStorageScenario(hall, workload), cacheTier: 'storage' as const, backend: 'rdmaFs' as const,
+      rdmaConfirmed: true, restorePct: 50, spillPct: 0, datasetGBps: 0, checkpointTB: 0,
+      fabricCapGBps: inferenceKvPayload(workload, inference.inputTokens).gb * 2.25 };
+    workload.storageScenarios = [{ hallId: hall.id, input }];
+    const before = structuredClone(workload);
+    const free = analyzePdPowerStudy(project, workload, 1)!;
+    expect(free.minimumPeak!.peakKW).toBeGreaterThan(1);
+    expect(free.sameBudget.tuned).toBeUndefined();
+    const capped = analyzePdPowerStudy(project, workload, 100, hall.id)!;
+    expect(capped.storage?.target.limiter).toBe('stage.fabricRx');
+    expect(capped.sameOutput.tuned).toBeUndefined();
+    expect(capped.sameBudget.tuned?.output).toBe(4 * inference.outputTokens);
+    expect(workload).toEqual(before);
+    expect(analyzePdPowerStudy(project, workload, 100, 'missing')).toBeUndefined();
+    input.fabricCapGBps = inferenceKvPayload(workload, inference.inputTokens).gb * 10.25;
+    const above = analyzePdPowerStudy(project, workload, 100, hall.id)!;
+    expect(above.minimumPeak?.output).toBe(16 * inference.outputTokens);
+    expect(above.sameBudget.tuned?.output).toBe(20 * inference.outputTokens);
   });
 
   it('holds the GPU pool and active request population constant across P/D splits', () => {

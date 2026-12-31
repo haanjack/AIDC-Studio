@@ -22,6 +22,7 @@ it('keeps the scenario in its project, workload and hall and permits read-only c
   expect(view.container.querySelectorAll('[data-storage-flow]')).toHaveLength(6);
   fireEvent.click(view.getByText('Save scenario to project'));
   expect(save).toHaveBeenCalledOnce();
+  expect(view.container.querySelectorAll('[data-storage-serving] tbody tr')).toHaveLength(3);
   const restored = JSON.parse(JSON.stringify(useApp.getState().project)) as typeof project;
   expect(restored.workloads[0].storageScenarios).toMatchObject([{ hallId: hall.id, input: {
     checkpointTB: 1, readers: 1, writers: 1, restorePct: 25, extraRacks: 2 } }]);

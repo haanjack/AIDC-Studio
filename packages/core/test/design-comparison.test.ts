@@ -34,6 +34,10 @@ describe('design comparison', () => {
 
     expect(normal.pool?.gpus).toBe(512);
     expect(normal.servedRequestsPerSec).toBe(20);
+    expect(normal.outputTokensPerSec).toBe(20 * workload.inference!.outputTokens);
+    expect(normal.tpotMs).toBeGreaterThan(0);
+    expect(normal.meanItKW).toBeGreaterThan(0);
+    expect(normal.energyPerMillionKWh).toBeCloseTo(normal.meanItKW! * 1e6 / (3600 * normal.outputTokensPerSec!));
     expect(peak.servedRequestsPerSec).toBe(40);
     expect(normal.facilityLimitKW).toBe(1100);
     expect(normal.fiberM).toBeGreaterThan(0);

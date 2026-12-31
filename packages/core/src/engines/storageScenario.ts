@@ -4,6 +4,15 @@ import type { CatalogItem, FabricTech, Hall, NetworkAnalysis, Project, WorkloadB
 import { inferenceKvPayload, inferencePromptTokens } from '../workload/inference.ts';
 import { storagePorts } from './storage.ts';
 
+export function storagePromptPlan(prompt: ReturnType<typeof inferencePromptTokens>, s: StorageScenario) {
+  const available = Math.max(0, prompt.input - prompt.gpuCached);
+  const restored = s.cacheTier === 'off' ? 0 : s.restorePct === null ? prompt.remoteCached : available * s.restorePct / 100;
+  const fresh = Math.max(0, available - restored);
+  const handoff = s.pdPayload === 'full' ? prompt.input : fresh + (s.pdPayload === 'prefillRestore' ? restored : 0);
+  // Restore and shared P/D traffic are already charged to the storage path.
+  return { gpuCached: prompt.gpuCached, restored, fresh, handoff, transfer: s.pdRoute === 'shared' ? 0 : handoff };
+}
+
 export const storageBackends = ['object', 'rdmaFs', 'gds'] as const;
 export const cacheTiers = ['off', 'host', 'remoteRam', 'storage'] as const;
 export const rdmaFileSystems = ['lustre', 'beegfs', 'weka', 'nfsRdma'] as const;
@@ -275,15 +284,12 @@ export function evaluateStorageScenario(hall: StorageScenarioHall, workload: Wor
   if (inference) {
     const prompt = inferencePromptTokens(inference);
     kvGB = inferenceKvPayload(workload, prompt.input).gb;
-    const available = Math.max(0, prompt.input - prompt.gpuCached);
-    const restored = s.cacheTier === 'off' ? 0 : s.restorePct === null ? prompt.remoteCached : available * s.restorePct / 100;
-    const fresh = Math.max(0, available - restored);
+    const { restored, fresh, handoff } = storagePromptPlan(prompt, s);
     const perToken = prompt.input > 0 ? kvGB * inference.requestsPerSec / prompt.input : 0;
     if (inference.disaggregated) {
       const shared = s.pdRoute === 'shared';
       const path: StorageStage[] = shared ? ['clientTx', 'fabricTx', 'fabricRx', 'clientRx', 'sharedPeer'] : ['peer'];
       const issue = hall.clientHosts < 2 ? 'peerHosts' : !(shared ? rdma : hall.peerRdma) ? 'rdma' : undefined;
-      const handoff = s.pdPayload === 'full' ? prompt.input : fresh + (s.pdPayload === 'prefillRestore' ? restored : 0);
       add('pd', handoff * perToken, ['gpuDma', ...path, 'gpuDma'], issue);
     }
     if (s.cacheTier !== 'off') {
@@ -320,4 +326,30 @@ export function evaluateStorageScenario(hall: StorageScenarioHall, workload: Wor
     sustainableRps: requestRate(true), spillBacklogGBps: spill ? Math.max(0, spill.demand - spill.delivered) : 0 } : undefined;
   return { flows, stages, fits, missingRack, nodes, racks: hall.targets.length + (extra ? extraRacks : 0),
     usableTB, requiredTB, storageShortTB, ramShortGB, cacheGB, kvGB, spillGBps, restoreGBps, inferenceIO };
+}
+
+/** Keep dataset and checkpoint traffic fixed while scaling all per-request flows together.
+ * A fair share under overload is not a feasible operating point for the background jobs. */
+export function storageServingLimit(hall: StorageScenarioHall, workload: WorkloadBlueprint, input: StorageScenario,
+  targetRps: number, extraRacks = input.extraRacks) {
+  const inference = workload.inference;
+  if (!inference || !Number.isFinite(targetRps) || targetRps <= 0) throw new Error('storage-serving-rate');
+  const evaluate = (rate: number) => evaluateStorageScenario(hall,
+    { ...workload, inference: { ...inference, requestsPerSec: rate } }, input, extraRacks);
+  const target = evaluate(targetRps);
+  let low = 0, high = targetRps;
+  let failed = target;
+  if (hall.clientHosts && target.fits) low = high;
+  else if (hall.clientHosts && !target.flows.some(flow => flow.issue)) {
+    for (let i = 0; i < 42; i++) {
+      const mid = (low + high) / 2;
+      const trial = evaluate(mid);
+      if (trial.fits) low = mid;
+      else { high = mid; failed = trial; }
+    }
+  }
+  const issue = !hall.clientHosts ? 'clients' : failed.flows.find(flow => flow.issue)?.issue;
+  const limiter = issue ? 'issue.' + issue : failed.missingRack ? 'issue.missingRack' : failed.storageShortTB > 0 || failed.ramShortGB > 0 ? 'cacheCapacity'
+    : failed.flows.flatMap(flow => flow.limits).map(stage => 'stage.' + stage)[0];
+  return { requestsPerSec: low, outputTokensPerSec: low * inference.outputTokens, limiter };
 }

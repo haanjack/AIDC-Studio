@@ -1,4 +1,8 @@
 const storageStudy: Record<string, string> = {
+  'storageStudy.outputTitle': 'Output ceiling by KV offload path',
+  'storageStudy.cacheCapacity': 'Insufficient cache or dataset capacity',
+  'storageStudy.targetMet': 'Target met',
+  'storageStudy.outputBasis': 'I/O estimate up to the requested rate with fixed dataset and checkpoint demand, including KV reads, writes and P/D transfers. Select the saved scenario in the P/D power study to include GPU limits.',
   'storageStudy.pdPayload': 'KV to hand off to decode',
   'storageStudy.handoff.new': 'New KV only · restore at decode',
   'storageStudy.handoff.prefillRestore': 'New and restored KV · restore at prefill',

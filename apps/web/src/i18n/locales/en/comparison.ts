@@ -1,4 +1,8 @@
 export default {
+  'comparison.metric.outputTokensPerSec': 'Output throughput',
+  'comparison.metric.tpotMs': 'Time per output token',
+  'comparison.metric.meanItKW': 'Mean workload IT power',
+  'comparison.metric.energyPerMillionKWh': 'IT energy per million output tokens',
   'comparison.conditions': 'Shared conditions',
   'comparison.mi355xCooling': 'MI355X 6,912 GPU cooling study',
   'comparison.workload': 'Load from design A',

@@ -22,6 +22,11 @@ export interface DesignComparisonSide {
 
 export interface DesignComparisonSummary {
   gpus: number;
+  outputTokensPerSec?: number;
+  meanItKW?: number;
+  energyPerMillionKWh?: number;
+  tpotMs?: number;
+  evidence?: import('../model/types.ts').WorkloadAnalysis['inferenceXEvidence'];
   servedRequestsPerSec?: number;
   ttftMs?: number;
   ttftP99: boolean;
@@ -143,6 +148,12 @@ export function evaluateDesignComparison(
 
     return {
       gpus: analysis.summary.gpus,
+      outputTokensPerSec: workload?.outputTokensPerSec,
+      meanItKW: workload?.avgPowerKW,
+      energyPerMillionKWh: workload?.outputTokensPerSec && workload.outputTokensPerSec > 0
+        ? workload.avgPowerKW * 1e6 / (3600 * workload.outputTokensPerSec) : undefined,
+      tpotMs: workload?.tpotMs,
+      evidence: workload?.inferenceXEvidence,
       servedRequestsPerSec: workload?.servedRequestsPerSec,
       ttftMs: workload?.ttftMs,
       ttftP99: !!workload?.inferenceXBasis?.p99LatencyApplied,

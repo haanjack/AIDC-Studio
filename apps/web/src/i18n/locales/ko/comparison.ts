@@ -1,4 +1,8 @@
 export default {
+  'comparison.metric.outputTokensPerSec': '출력 처리량',
+  'comparison.metric.tpotMs': '출력 토큰당 시간',
+  'comparison.metric.meanItKW': '워크로드 평균 IT 전력',
+  'comparison.metric.energyPerMillionKWh': '출력 100만 토큰당 IT 에너지',
   'comparison.conditions': '공통 조건',
   'comparison.mi355xCooling': 'MI355X 6,912 GPU · CDU 구성 비교',
   'comparison.workload': 'A안의 부하',

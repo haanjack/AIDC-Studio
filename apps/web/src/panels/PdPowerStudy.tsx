@@ -60,6 +60,9 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
   const { t } = useI18n();
   const libraryVersion = useApp(state => state.libraryVersion);
   const [peakLimitKW, setPeakLimitKW] = useState(140);
+  const [storageSelection, selectStorage] = useState('');
+  const storageHalls = project.halls.filter(hall => Array.isArray(workload.storageScenarios) && workload.storageScenarios.some(row => row?.hallId === hall.id));
+  const storageHallId = storageHalls.find(hall => hall.id === storageSelection)?.id;
   const [result, setResult] = useState<PdPowerStudyResult>();
   const [pending, setPending] = useState(false);
   const running = useRef<Worker | null>(null);
@@ -71,7 +74,7 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
       running.current?.terminate();
       running.current = null;
     };
-  }, [project, workload, libraryVersion, peakLimitKW]);
+  }, [project, workload, libraryVersion, peakLimitKW, storageHallId]);
   if (!inference) return null;
 
   const run = () => {
@@ -90,7 +93,7 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
       setPending(true);
       worker.onmessage = ({ data }: MessageEvent<PdPowerStudyResult>) => finish(data);
       worker.onerror = worker.onmessageerror = () => finish({ error: 'Worker failed' });
-      worker.postMessage({ kind: 'pd-power', project, workload, peakLimitKW, library: libraryCache } satisfies WorkloadStudyRequest);
+      worker.postMessage({ kind: 'pd-power', project, workload, peakLimitKW, storageHallId, library: libraryCache } satisfies WorkloadStudyRequest);
     } catch {
       running.current?.terminate();
       running.current = null;
@@ -120,7 +123,24 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
     <div className="pd-power-input" data-ro-allow>
       <NumberField label={t('workload.pdPower.cap')} value={peakLimitKW} min={1} step="any" unit="kW" onChange={setPeakLimitKW}/>
     </div>
+    {storageHalls.length > 0 && <label className="row wrap" data-ro-allow>{t('workload.pdPower.storage')}
+      <select value={storageHallId ?? ''} onChange={e => selectStorage(e.target.value)}>
+        <option value="">{t('workload.pdPower.skipStorage')}</option>
+        {storageHalls.map(hall => <option key={hall.id} value={hall.id}>{hall.name}</option>)}
+      </select>
+    </label>}
     {report && <>
+      <p className="hint">{t('workload.pdPower.basis')}</p>
+      {report.storage && <p role="status">{t('workload.pdPower.io', {
+        hall: report.storage.hall, tier: t('storageStudy.cache.' + report.storage.tier),
+        backend: t('storageStudy.backend.' + report.storage.backend),
+        rate: output(report.storage.target.outputTokensPerSec),
+      })} {report.storage.target.limiter && t('storageStudy.' + report.storage.target.limiter)}</p>}
+      {report.minimumPeak && <p data-pd-minimum-peak>{t('workload.pdPower.minimumPeak', {
+        target: output(targetOutput), peak: power(report.minimumPeak.peakKW),
+        p: topology(report.minimumPeak.prefill), d: topology(report.minimumPeak.decode),
+      })} {t(report.minimumPeak.peakKW > peakLimitKW ? 'workload.pdPower.short' : 'workload.pdPower.spare',
+        { value: power(Math.abs(peakLimitKW - report.minimumPeak.peakKW)) })}</p>}
       <div className="pd-comparison-charts" data-pd-power-results>
         <PowerComparison points={report.sameOutput} by="meanKW" peakLimitKW={peakLimitKW} targetOutput={targetOutput}/>
         <PowerComparison points={report.sameBudget} by="output" peakLimitKW={peakLimitKW} targetOutput={targetOutput}/>

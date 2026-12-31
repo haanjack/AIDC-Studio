@@ -1,5 +1,12 @@
 // Workload 네임스페이스 (스트림 T6). 키 목록은 en/workload.ts와 같아야 합니다.
 const workload: Record<string, string> = {
+  'workload.pdPower.storage': '저장된 스토리지 시나리오 · 단일 홀',
+  'workload.pdPower.skipStorage': '스토리지 제약 제외',
+  'workload.pdPower.basis': '분석 모델 추정 · 벤치마크 보정 제외 · 할당한 GPU 풀의 IT 전력 기준',
+  'workload.pdPower.io': '{hall} · {tier} · {backend} · 설치된 랙이 요청 부하 중 처리 가능한 출력 {rate}. 저장된 호스트 수와 복원율을 적용합니다. 지연 추정에는 스토리지 I/O와 공유 경로 전송 시간이 빠져 있습니다.',
+  'workload.pdPower.minimumPeak': '{target}에 필요한 최소 피크 전력 {peak} · Prefill {p} / Decode {d}.',
+  'workload.pdPower.short': '전력 부족 {value}',
+  'workload.pdPower.spare': '전력 여유 {value}',
   "workload.summary.effectiveShare": "해석 적용 비중 {share}",
   "workload.group.trainingAdvanced": "효율·체크포인트·장애 가정",
   "workload.group.inferenceAdvanced": "캐시·정밀도",

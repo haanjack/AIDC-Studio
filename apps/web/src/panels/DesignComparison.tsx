@@ -16,6 +16,10 @@ import './designComparison.css';
 type Slot = 'A' | 'B';
 
 const metrics = [
+  { key: 'outputTokensPerSec', refs: 'workload', digits: 0, unit: 'tok/s' },
+  { key: 'meanItKW', refs: 'workload', digits: 2, unit: 'kW' },
+  { key: 'energyPerMillionKWh', refs: 'workload', digits: 3, unit: 'kWh' },
+  { key: 'tpotMs', refs: 'workload', digits: 2, unit: 'ms' },
   { key: 'servedRequestsPerSec', refs: 'workload', digits: 1, unit: 'req/s' },
   { key: 'ttftMs', refs: 'workload', digits: 0, unit: 'ms' },
   { key: 'facilityKW', refs: 'power', digits: 1, unit: 'kW' },
@@ -441,7 +445,7 @@ function ResultRow({ metric, selected, onSelect, results }: {
   const [a, b] = results.map(result => result[metric.key]);
   const fmt = (value: number, sign = '') => <><span className="comparison-number">{sign}{num(value, metric.digits)}</span> {metric.unit}</>;
   const finite = (value: number | undefined): value is number => value !== undefined && Number.isFinite(value);
-  const differentBasis = metric.key === 'ttftMs' && results[0].ttftP99 !== results[1].ttftP99;
+  const differentBasis = (metric.key === 'ttftMs' || metric.key === 'tpotMs') && results[0].ttftP99 !== results[1].ttftP99;
   const precision = 10 ** metric.digits;
   const displayedUnits = (value: number) => Math.sign(value) * Math.round(Math.abs(value) * precision);
   const delta = finite(a) && finite(b) && !differentBasis ? (displayedUnits(b) - displayedUnits(a)) / precision : undefined;
@@ -451,7 +455,7 @@ function ResultRow({ metric, selected, onSelect, results }: {
     <th scope="row">{onSelect ? <button type="button" aria-pressed={selected} onClick={onSelect}>{label}<Icon name="chevron" size={13} /></button> : <span>{label}</span>}</th>
     {results.map((result, index) => {
       const value = result[metric.key];
-      return <td key={index}>{finite(value) ? fmt(value) : '—'}{metric.key === 'ttftMs' && result.ttftP99 && finite(value) && <small>p99</small>}</td>;
+      return <td key={index}>{finite(value) ? fmt(value) : '—'}{(metric.key === 'ttftMs' || metric.key === 'tpotMs') && result.ttftP99 && finite(value) && <small>p99</small>}</td>;
     })}
     <td className={changed ? 'comparison-delta' : 'hint'} title={differentBasis ? t('comparison.latencyBasis') : undefined}>
       {changed ? fmt(Math.abs(delta), delta > 0 ? '+' : '−') : '—'}
@@ -463,6 +467,7 @@ function ResultNote({ result, slot, hasWorkload }: { result: DesignComparisonSum
   const { t, num } = useI18n();
   const notes: ReactNode[] = [];
   if (result.pool) notes.push(`${result.pool.name} · ${t('comparison.gpuCount', { count: num(result.pool.gpus) })} · ${result.pool.halls.join(', ')}`);
+  if (result.evidence) notes.push(t('workload.sim.evidence.' + result.evidence));
   if (result.workloadBasis) notes.push(t(`comparison.workloadBasis.${result.workloadBasis}`));
   if (hasWorkload && !result.pool) notes.push(t('comparison.noPool'));
   if (result.networkStatus) notes.push(t(`comparison.network.${result.networkStatus}`));

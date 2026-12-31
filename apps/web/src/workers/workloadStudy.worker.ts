@@ -6,7 +6,7 @@ export type WorkloadStudyRequest = StudyContext & (
   | { kind: 'pareto'; workload: WorkloadBlueprint }
   | { kind: 'pd-sizing'; workload: WorkloadBlueprint }
   | { kind: 'controlled-pd'; workload: WorkloadBlueprint; concurrentRequests: number }
-  | { kind: 'pd-power'; workload: WorkloadBlueprint; peakLimitKW: number }
+  | { kind: 'pd-power'; workload: WorkloadBlueprint; peakLimitKW: number; storageHallId?: string }
 );
 export type ParetoStudyResult = { report?: InferenceWorkloadParetoReport; error?: string };
 export type PdSizingStudyResult = { report?: PdSizingReport; error?: string };
@@ -28,7 +28,7 @@ self.onmessage = ({ data }: MessageEvent<WorkloadStudyRequest>) => {
       const report = analyzeControlledPdComparison(data.project, data.workload, data.concurrentRequests);
       self.postMessage({ report } satisfies ControlledPdStudyResult);
     } else if (data.kind === 'pd-power') {
-      const report = analyzePdPowerStudy(data.project, data.workload, data.peakLimitKW);
+      const report = analyzePdPowerStudy(data.project, data.workload, data.peakLimitKW, data.storageHallId);
       self.postMessage({ report } satisfies PdPowerStudyResult);
     } else {
       self.postMessage({ results: analyzeWorkloadScenarios(data.project, data.alternatives, data.benchmarkBaseline) });

@@ -1,6 +1,13 @@
 // Workload namespace (stream T6): blueprint explanation, grouped fields with "affects" hints, GPU shares, presets,
 // benchmark calibration, sizing and simulation result. Keys: 'workload.<area>.<element>' — ko/workload.ts has the same keys.
 const workload: Record<string, string> = {
+  'workload.pdPower.storage': 'Saved storage scenario · single hall',
+  'workload.pdPower.skipStorage': 'Exclude storage constraints',
+  'workload.pdPower.basis': 'Analytical estimate without benchmark calibration. Power covers the allocated IT pool.',
+  'workload.pdPower.io': '{hall} · {tier} · {backend} · Requested output supported by installed I/O {rate}. Uses saved host count and restore ratio. Latency excludes storage I/O and shared-path transfer time.',
+  'workload.pdPower.minimumPeak': 'Lowest peak found for {target} is {peak} · Prefill {p} / Decode {d}.',
+  'workload.pdPower.short': 'Shortfall {value}',
+  'workload.pdPower.spare': 'Headroom {value}',
   "workload.summary.effectiveShare": "Effective share {share}",
   "workload.group.trainingAdvanced": "Efficiency, checkpoints, and failure assumptions",
   "workload.group.inferenceAdvanced": "Cache and precision",

@@ -2,12 +2,13 @@ import { resolveCatalog, withCatalog } from '../catalog/registry.ts';
 import { buildComputeInventory } from '../deploy/computeInventory.ts';
 import type { InferenceParallelism, Project, WorkloadAnalysis, WorkloadBlueprint } from '../model/types.ts';
 import type { InferenceTopologyPatch } from '../workload/apply.ts';
-import { defaultInferenceParallelism, inferenceInputValid, inferenceMemoryEstimate, inferenceParallelismFor, inferenceReplicaGpus } from '../workload/inference.ts';
+import { defaultInferenceParallelism, inferenceInputValid, inferenceMemoryEstimate, inferencePromptTokens, storagePrompt, inferenceParallelismFor, inferenceReplicaGpus } from '../workload/inference.ts';
 import type { InferenceXBaseline } from '../workload/inferencex.ts';
 import { placeReplicas } from '../workload/rehearsal.ts';
 import { buildContext } from './context.ts';
 import { analyzeCoolingCtx } from './cooling.ts';
 import { analyzeNetworkCtx } from './network.ts';
+import { storagePromptPlan, storageScenarioHall, storageServingLimit, validStorageScenario } from './storageScenario.ts';
 import { analyzePowerCtx } from './power.ts';
 import { analyzeTraffic } from './traffic.ts';
 import { analysedBlueprint, inferencePowerFloorKW, simulateControlledPd, simulateWorkload, workloadEnv } from './workload.ts';
@@ -58,6 +59,8 @@ export interface PdPowerPoint {
 export interface PdPowerReport {
   evaluated: number;
   sampled: boolean;
+  minimumPeak?: PdPowerPoint;
+  storage?: { hall: string; backend: string; tier: string; target: ReturnType<typeof storageServingLimit> };
   referenceGpus: [number, number];
   sameOutput: { reference?: PdPowerPoint; tuned?: PdPowerPoint };
   sameBudget: { reference?: PdPowerPoint; tuned?: PdPowerPoint };
@@ -83,9 +86,13 @@ export function powerReplicaCounts(max: number, gpusPerReplica: number, configur
 }
 
 /** Compare analytical inference runs at fixed latency targets on the same installed layout. */
-export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprint, peakLimitKW: number): PdPowerReport | undefined {
+export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprint, peakLimitKW: number, storageHallId?: string): PdPowerReport | undefined {
   const inf = workload.inference;
   if (workload.kind !== 'llm-inference' || !inf?.disaggregated || !inferenceInputValid(inf) || !(peakLimitKW > 0 && Number.isFinite(peakLimitKW))) return;
+  const input = storageHallId !== undefined && Array.isArray(workload.storageScenarios)
+    ? workload.storageScenarios.find(row => row?.hallId === storageHallId)?.input : undefined;
+  if (storageHallId !== undefined && !validStorageScenario(input)) return;
+  const plan = input && storagePromptPlan(inferencePromptTokens(inf), input);
   return withCatalog(resolveCatalog(project), () => {
     const ctx = buildContext(project);
     const network = analyzeNetworkCtx(ctx);
@@ -104,6 +111,22 @@ export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprin
       referenceGpus: [inferenceReplicaGpus(originalP), inferenceReplicaGpus(originalD)],
       sameOutput: {}, sameBudget: {},
     };
+    let ioLimit = Infinity;
+    let checkedRate = inf.requestsPerSec;
+    let checkStorage: ((rate: number) => ReturnType<typeof storageServingLimit>) | undefined;
+    if (storageHallId !== undefined && input) {
+      const hall = project.halls.find(item => item.id === storageHallId);
+      if (!hall || scope.hallIds.length !== 1 || !scope.hallIds.includes(hall.id)) return;
+      const nodes = buildComputeInventory(project, { clusterAnalysis: network.analysis.clusters })
+        .flatMap(group => group.nodes.filter(node => scope.rackIds.has(node.rackId)));
+      const data = storageScenarioHall(project, hall, nodes, network.analysis, input);
+      checkStorage = rate => storageServingLimit(data, workload, input, rate, 0);
+      const target = checkStorage(inf.requestsPerSec);
+      report.storage = { hall: hall.name, backend: input.backend, tier: input.cacheTier, target };
+      // Use the installed racks only. The I/O ceiling is independent of TP/EP under fixed client counts.
+      ioLimit = target.limiter ? target.requestsPerSec : Infinity;
+      if (ioLimit < Math.min(1, inf.requestsPerSec)) return report;
+    }
     const counts = (available: number, size: number, configured?: number) => {
       const max = Math.floor(available / size);
       const choices = powerReplicaCounts(max, size, configured);
@@ -120,7 +143,7 @@ export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprin
     };
     const simulate = (prefill: InferenceParallelism, decode: InferenceParallelism, requestsPerSec: number) => {
       const candidate = { ...scoped, calibration: undefined, inference: {
-        ...inf, requestsPerSec, prefillParallelism: { ...prefill }, decodeParallelism: { ...decode },
+        ...inf, [storagePrompt]: plan, requestsPerSec, prefillParallelism: { ...prefill }, decodeParallelism: { ...decode },
       } };
       const traffic = analyzeTraffic({ project, ctx, network, workload: candidate });
       return simulateWorkload(candidate, workloadEnv(ctx, network, power, candidate, traffic));
@@ -143,12 +166,14 @@ export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprin
         const floor = inferencePowerFloorKW(env, allocated, p * pg + d * dg);
         const incumbent = reference ? report.sameOutput.reference : report.sameOutput.tuned;
         const overBudget = floor > peakLimitKW + TOLERANCE;
-        if (overBudget && incumbent && floor > incumbent.meanKW + TOLERANCE) break;
+        if (overBudget && incumbent && report.minimumPeak &&
+            floor > Math.max(incumbent.meanKW, report.minimumPeak.peakKW) + TOLERANCE) break;
         const prefill = { ...pLayout, dp: p }, decode = { ...dLayout, dp: d };
         const trial = simulate(prefill, decode, inf.requestsPerSec);
         report.evaluated++;
         const atRequested = passing(trial, prefill, decode, inf.requestsPerSec);
-        if (atRequested) {
+        if (atRequested && inf.requestsPerSec <= ioLimit + TOLERANCE) {
+          if (atRequested.peakKW < (report.minimumPeak?.peakKW ?? Infinity)) report.minimumPeak = atRequested;
           if (atRequested.meanKW < (report.sameOutput.tuned?.meanKW ?? Infinity)) report.sameOutput.tuned = atRequested;
           if (reference && atRequested.meanKW < (report.sameOutput.reference?.meanKW ?? Infinity)) report.sameOutput.reference = atRequested;
         }
@@ -157,7 +182,13 @@ export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprin
         // Bound the whole-request search by the computed service capacity for this layout.
         const leader = reference ? report.sameBudget.reference : report.sameBudget.tuned;
         let low = Math.max(1, Math.round((leader?.output ?? 0) / inf.outputTokens));
-        let high = Math.floor((trial.maxRequestsPerSec ?? 0) + TOLERANCE);
+        const capacity = Math.floor((trial.maxRequestsPerSec ?? 0) + TOLERANCE);
+        if (checkStorage && capacity > checkedRate && !Number.isFinite(ioLimit)) {
+          const limit = checkStorage(capacity);
+          checkedRate = capacity;
+          if (limit.limiter) ioLimit = limit.requestsPerSec;
+        }
+        let high = Math.min(capacity, Math.floor(ioLimit + TOLERANCE));
         let best: PdPowerPoint | undefined;
         while (low <= high) {
           const rate = Math.ceil((low + high) / 2);

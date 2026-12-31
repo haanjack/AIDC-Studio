@@ -39,7 +39,11 @@ export function defaultInferenceParallelism(workload: WorkloadBlueprint, gpuMemo
 }
 
 /** Split the logical prompt from the portion that needs new prefill work. */
-export function inferencePromptTokens(inference: NonNullable<WorkloadBlueprint['inference']>): {
+// Local to a simulation run. This override cannot be supplied by imported project JSON.
+export const storagePrompt = Symbol('storagePrompt');
+export function inferencePromptTokens(inference: NonNullable<WorkloadBlueprint['inference']> & {
+  [storagePrompt]?: { gpuCached: number; restored: number; transfer: number };
+}): {
   input: number;
   cached: number;
   gpuCached: number;
@@ -50,6 +54,12 @@ export function inferencePromptTokens(inference: NonNullable<WorkloadBlueprint['
   mode: 'fixed-prefix' | 'trace';
 } {
   const input = Math.max(0, inference.inputTokens);
+  if (inference[storagePrompt]) {
+    const { gpuCached, restored, transfer } = inference[storagePrompt];
+    const cached = gpuCached + restored;
+    return { input, cached, gpuCached, remoteCached: restored, transfer, uncached: Math.max(0, input - cached),
+      hitRatio: input > 0 ? cached / input : 0, mode: 'fixed-prefix' };
+  }
   const trace = inference.prefixCacheTrace;
   if (trace) {
     const rate = (v: number | undefined) => Math.min(1, Math.max(0, Number.isFinite(v) ? v! : 0));
