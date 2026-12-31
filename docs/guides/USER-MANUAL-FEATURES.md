@@ -49,6 +49,14 @@
 2. The sizing recommendation looks for candidates at the configured request rate and latency targets. After applying one, check time to first token (TTFT) and time per output token (TPOT) again. [MI355X walkthrough](https://haanjack.github.io/AIDC-Studio-Media/videos/workload-power.mp4)
 3. Play **P/D token production**. Empty queues delay the first output. If generated output stays below demand after warm-up, look for sustained growth in the prefill, network/KV or decode queue. A missing network estimate leaves network headroom unknown.
 
+### Joint P/D and KV offload search
+
+Save a storage scenario with a KV cache tier enabled, then select its hall in the P/D power study. Set the IT power budget and check the workload’s TTFT and TPOT targets. Select **Find maximum output**. Each step scales both the saved restore and write rates. At 0% the model recomputes KV. At 100% it uses the saved rates in full.
+
+The search varies stage parallelism and replica counts at each step. It includes storage queue delays and storage power. The result is the highest estimated output among the tested configurations that meet the limits. Lower mean power breaks ties.
+
+To compare draft model placement, select a model and set the draft token count to at least one. Each decode replica shares one of its GPUs with the drafter or reserves an additional GPU from the pool. For manual calibration, disable KV offload and keep the model, GPU, batch and context fixed. Enter TPOT with drafting divided by TPOT without drafting and the additional watts per replica for each placement. Zero keeps the automatic estimate.
+
 ### Storage network scenarios
 
 Open **Simulations → Workload performance → Placement and storage → Storage network scenarios** to model GPU clients and storage servers on the same fabric.

@@ -41,8 +41,17 @@ export function defaultInferenceParallelism(workload: WorkloadBlueprint, gpuMemo
 /** Split the logical prompt from the portion that needs new prefill work. */
 // Local to a simulation run. This override cannot be supplied by imported project JSON.
 export const storagePrompt = Symbol('storagePrompt');
+export interface DraftFootprint {
+  dedicated: boolean;
+  weights: number;
+  kv: number;
+  activeB: number;
+  proposals: number;
+  handoffMs: number;
+  measured: boolean;
+}
 type ScenarioInference = NonNullable<WorkloadBlueprint['inference']> & {
-  [storagePrompt]?: { gpuCached: number; restored: number; transfer: number; timing?: { ttftMs: number; tpotMs: number } };
+  [storagePrompt]?: { gpuCached: number; restored: number; transfer: number; timing?: { ttftMs: number; tpotMs: number; factor?: number; drafter?: DraftFootprint } };
 };
 export function storageTiming(inference: ScenarioInference) { return inference[storagePrompt]?.timing; }
 export function inferencePromptTokens(inference: ScenarioInference): {

@@ -25,6 +25,20 @@ function fixture(gpu: 'mi355x' | 'gb300-nvl72' = 'mi355x') {
 }
 
 describe('storage network and GPU traffic', () => {
+  it('reserves background bandwidth before queueing and charges idle power once', () => {
+    const { run, w } = fixture();
+    const s = { cacheTier: 'storage' as const, restorePct: 100, spillPct: 0, datasetGBps: 1 };
+    const gb = inferenceKvPayload(w, 1024).gb;
+    const idle = run({ datasetGBps: 0 });
+    expect(idle.storageKW).toBe(7);
+    const busy = run({ ...s, fabricCapGBps: 1 + 20 * gb });
+    expect(busy.storageKW).toBeCloseTo(7 + 8 * (1 + 10 * gb) / 64);
+    expect(busy.queue?.readMs).toBeCloseTo(25);
+    expect(busy.queue?.writeMs).toBe(0);
+    expect(run({ ...s, fabricCapGBps: 1 + 9 * gb }).queue).toBeUndefined();
+    expect(run({ ...s, fabricCapGBps: 1 + 40 * gb }).queue!.readMs).toBeLessThan(25);
+  });
+
   it('models read and shared service before decoding and amortizes only blocking writes', () => {
     const { w, run, input } = fixture();
     const s = { cacheTier: 'storage' as const, restorePct: 50, spillPct: 100, readLatencyMs: 4, writeLatencyMs: 8,

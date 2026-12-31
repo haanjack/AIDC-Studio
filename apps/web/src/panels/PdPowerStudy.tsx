@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { MODEL_PRESETS, jointDefaults, type JointSettings } from '@aidc/core';
 import type { InferenceParallelism, PdPowerPoint, PdPowerReport, Project, WorkloadBlueprint } from '@aidc/core';
 import { fmt1, fmt2, fmtInt } from '../app/format.ts';
 import { useI18n } from '../i18n/index.ts';
@@ -54,7 +55,8 @@ function PowerComparison({ points, by, peakLimitKW, targetOutput }: {
   </section>;
 }
 
-function KvSweep({ study }: { study: NonNullable<PdPowerReport['sweep']> }) {
+type Accounting = 'service' | 'queue' | 'full';
+function KvSweep({ study, accounting, budget }: { accounting: Accounting; budget: number; study: NonNullable<PdPowerReport['sweep']> }) {
   const { t } = useI18n();
   const tr = (key: string) => t('workload.pdPower.kv.' + key);
   const ms = (v?: number) => v == null ? '—' : fmt2(v);
@@ -68,7 +70,7 @@ function KvSweep({ study }: { study: NonNullable<PdPowerReport['sweep']> }) {
       points: rows.map(r => ({ x: r.hit, y: r.commonKW! })) }] : [];
   });
   return <section className="card" data-kv-sweep>
-    <h5>{tr('title')}</h5>
+    <h5>{tr('title')} · {tr(accounting)} · {power(budget)}</h5>
     <p>Prefill {topology(study.prefill)} / Decode {topology(study.decode)}</p>
     <p className="hint">{tr('method')}</p>
     <div className="pd-comparison-charts">
@@ -84,6 +86,10 @@ function KvSweep({ study }: { study: NonNullable<PdPowerReport['sweep']> }) {
         {r.ioLimiter && <div className="hint">{t('storageStudy.' + r.ioLimiter)}</div>}</> },
       { key: 'power', header: tr('power'), num: true, render: r => r.meanKW == null ? '—' : power(r.meanKW) },
       { key: 'common', header: tr('common'), num: true, render: r => r.commonKW == null ? '—' : output(r.commonOutput!) + ' · ' + power(r.commonKW) },
+      ...(accounting === 'full' ? [{ key: 'storage', header: tr('rack'), num: true,
+        render: (r: typeof study.rows[number]) => r.storageKW == null ? '—' : fmt2(r.storageKW) }] : []),
+      ...(accounting !== 'service' ? [{ key: 'queueMs', header: tr('wait'), num: true,
+        render: (r: typeof study.rows[number]) => ms(r.queueMs) }] : []),
       { key: 'latency', header: 'TTFT / TPOT (ms)', num: true, render: r => ms(r.ttftMs) + ' / ' + ms(r.tpotMs) },
       { key: 'read', header: tr('read'), num: true, render: r => ms(r.readMs) + ' / ' + ms(r.breakEvenMs) },
       { key: 'choice', header: tr('choice'), render: r => r.breakEvenMs == null ? '—' :
@@ -99,6 +105,9 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
   const { t } = useI18n();
   const libraryVersion = useApp(state => state.libraryVersion);
   const [peakLimitKW, setPeakLimitKW] = useState(140);
+  const [accounting, setAccounting] = useState<Accounting>('full');
+  const [settings, configure] = useState<JointSettings>(jointDefaults);
+  const jt = (key: string) => t('workload.pdPower.joint.' + key);
   const [storageSelection, selectStorage] = useState('');
   const storageHalls = project.halls.filter(hall => Array.isArray(workload.storageScenarios) && workload.storageScenarios.some(row => row?.hallId === hall.id));
   const storageHallId = storageHalls.find(hall => hall.id === storageSelection)?.id;
@@ -113,10 +122,10 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
       running.current?.terminate();
       running.current = null;
     };
-  }, [project, workload, libraryVersion, peakLimitKW, storageHallId]);
+  }, [project, workload, libraryVersion, peakLimitKW, storageHallId, accounting, settings]);
   if (!inference) return null;
 
-  const run = () => {
+  const run = (joint = false) => {
     if (running.current) return;
     setResult(undefined);
     try {
@@ -132,7 +141,9 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
       setPending(true);
       worker.onmessage = ({ data }: MessageEvent<PdPowerStudyResult>) => finish(data);
       worker.onerror = worker.onmessageerror = () => finish({ error: 'Worker failed' });
-      worker.postMessage({ kind: 'pd-power', project, workload, peakLimitKW, storageHallId, library: libraryCache } satisfies WorkloadStudyRequest);
+      worker.postMessage(joint && storageHallId
+        ? { kind: 'joint', project, workload, peakLimitKW, storageHallId, settings, library: libraryCache } satisfies WorkloadStudyRequest
+        : { kind: 'pd-power', project, workload, peakLimitKW, storageHallId, accounting, library: libraryCache } satisfies WorkloadStudyRequest);
     } catch {
       running.current?.terminate();
       running.current = null;
@@ -142,6 +153,13 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
   };
 
   const report = result?.report;
+  const joint = result?.joint;
+  const best = joint?.best;
+  const scenario = storageHallId && workload.storageScenarios?.find(s => s?.hallId === storageHallId)?.input;
+  const fields = (keys: Exclude<keyof JointSettings, 'placement' | 'modelId'>[]) => keys.map(key => <NumberField key={key}
+    label={jt(key)} value={settings[key] ?? 0} min={0} max={key === 'draftTokens' ? 16 : key === 'acceptancePct' ? 100 : 1e6}
+    step={key === 'draftTokens' ? 1 : 'any'} validate={key === 'draftTokens' ? Number.isInteger : undefined}
+    onChange={v => configure(prev => ({ ...prev, [key]: v }))}/>);
   const targetOutput = inference.requestsPerSec * inference.outputTokens;
   const traceSeries = (['reference', 'tuned'] as const).flatMap(key => {
     const point: PdPowerPoint | undefined = report?.sameBudget[key];
@@ -152,7 +170,7 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
   return <section className="pd-sizing" data-pd-power aria-busy={pending}>
     <div className="pd-sizing-heading">
       <h4>{t('workload.pdPower.title')}</h4>
-      <button className="btn sm" type="button" data-ro-allow disabled={pending || inference.requestsPerSec <= 0} onClick={run}>
+      <button className="btn sm" type="button" data-ro-allow disabled={pending || inference.requestsPerSec <= 0} onClick={() => run()}>
         {t(pending ? 'workload.pdPower.running' : 'workload.pdPower.run')}
       </button>
     </div>
@@ -168,6 +186,75 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
         {storageHalls.map(hall => <option key={hall.id} value={hall.id}>{hall.name}</option>)}
       </select>
     </label>}
+    {storageHallId && <label className="row wrap" data-ro-allow>{t('workload.pdPower.kv.scope')}
+      <select name="accounting" value={accounting} onChange={e => setAccounting(e.target.value as Accounting)}>
+        {['service', 'queue', 'full'].map(mode => <option key={mode} value={mode}>{t('workload.pdPower.kv.' + mode)}</option>)}
+      </select>
+    </label>}
+    {scenario && scenario.cacheTier !== 'off' && <section className="card" data-joint-study data-ro-allow>
+      <div className="pd-sizing-heading"><h4>{jt('title')}</h4>
+        <button className="btn sm" type="button" data-joint-run disabled={pending || inference.requestsPerSec <= 0}
+          onClick={() => run(true)}>{pending ? t('workload.pdPower.running') : jt('run')}</button>
+      </div>
+      <p className="hint">{jt('scope')}</p>
+      <div className="rehearsal-fields">
+        <label>{jt('step')}<select value={settings.stepPct} onChange={e => configure({ ...settings, stepPct: Number(e.target.value) })}>
+          {[5,10,20,25,50].map(v => <option key={v} value={v}>{v}%</option>)}</select></label>
+        {fields(['draftTokens','acceptancePct'])}
+        <label>{jt('profile')}<select name="draft-model" value={settings.modelId ?? ''}
+          onChange={e => configure({ ...settings, modelId: e.target.value, sharedRatio: 0, dedicatedRatio: 0, sharedW: 0, dedicatedW: 0 })}>
+          <option value="">{jt('simple')}</option>
+          {MODEL_PRESETS.map(m => <option key={m.id} value={m.id}>{m.name} · {m.paramsB}B</option>)}
+        </select></label>
+      </div>
+      {settings.modelId && <p className="hint">{jt(settings.draftTokens ? 'profileHint' : 'enable')}</p>}
+      <details><summary>{jt('assumptions')}</summary>
+        <div className="rehearsal-fields">{fields(settings.modelId
+          ? ['verifyCostPct','handoffMs','copyMsPerGB','joulesPerGB']
+          : ['draftCostPct','verifyCostPct','draftWatts','copyMsPerGB','joulesPerGB'])}</div>
+        {settings.modelId ? <>
+          <p>{jt('modelFormula')}</p>
+          <h5>{jt('calibration')}</h5><p>{jt('paired')}</p>
+          <div className="rehearsal-fields">{fields(['sharedRatio','dedicatedRatio','sharedW','dedicatedW'])}</div>
+        </> : <><p>{jt('formula')}</p><p>{jt('io')}</p><p className="hint">{jt('limits')}</p></>}
+        <button className="btn sm" type="button" onClick={() => configure(jointDefaults)}>{jt('reset')}</button>
+      </details>
+      {joint && <div data-joint-results>
+        {joint.compare ? <p>{t('workload.pdPower.joint.count', { n: fmtInt(joint.evaluated), tokens: fmt2(joint.draft.accepted) })}
+          {joint.sampled && t('workload.pdPower.sampled')}</p> : <p>{t('workload.pdPower.joint.summary', { n: fmtInt(joint.evaluated), hit: fmt1(joint.hit),
+          tokens: fmt2(joint.draft.accepted), factor: fmt2(joint.draft.factor) })} {joint.sampled && t('workload.pdPower.sampled')}</p>}
+        {best?.point ? <p className="pd-power-result"><strong>{jt('winner')} · {output(best.point.output)}</strong>
+          <span>{best.placement && jt(best.placement) + ' · '}KV {best.fraction}% · Prefill {topology(best.point.prefill)} / Decode {topology(best.point.decode)}</span>
+        </p> : <p role="status">{t('workload.pdPower.noPass')}</p>}
+        <DataTable rows={joint.rows} rowKey={r => (r.placement ?? '') + r.fraction} columns={[
+          ...(joint.compare ? [{ key: 'placement', header: jt('where'), render: (r: typeof joint.rows[number]) => jt(r.placement!) }] : []),
+          { key: 'kv', header: jt('fraction'), render: r => <strong>{r.fraction}%{r.fraction === best?.fraction && r.placement === best?.placement ? ' ✓' : ''}</strong> },
+          { key: 'actual', header: jt('actual'), render: r => fmt1(r.restorePct) + '% / ' + fmt1(r.spillPct) + '%' },
+          { key: 'p', header: 'Prefill', render: r => r.point ? topology(r.point.prefill) : '—' },
+          { key: 'd', header: 'Decode', render: r => r.point ? topology(r.point.decode) : '—' },
+          { key: 'gpu', header: 'GPU', num: true, render: r => r.point?.gpus ?? '—' },
+          { key: 'output', header: t('workload.pdPower.kv.max'), num: true, render: r => r.point ? output(r.point.output) : '—' },
+          { key: 'kw', header: t('workload.pdPower.meanPeak'), num: true, render: r => r.point ? fmt2(r.point.meanKW) + ' / ' + power(r.point.peakKW) : '—' },
+          { key: 'ms', header: 'TTFT / TPOT (ms)', num: true, render: r => r.point ? fmt2(r.point.ttftMs) + ' / ' + fmt2(r.point.tpotMs) : '—' },
+        ]}/>
+        {joint.compare && <>
+          <h5>{jt('footprint')}</h5>
+          <DataTable rows={(['shared','dedicated'] as const).map(placement => {
+            const winner = joint.rows.filter(r => r.placement === placement && r.point).sort((a,b) =>
+              b.point!.output - a.point!.output || a.point!.meanKW - b.point!.meanKW)[0];
+            return { placement, info: winner?.point?.draftInfo, output: winner?.point?.output };
+          })} rowKey={r => r.placement} columns={[
+            { key: 'placement', header: jt('where'), render: r => jt(r.placement) },
+            { key: 'out', header: t('workload.pdPower.kv.max'), render: r => r.output ? output(r.output) : '—' },
+            { key: 'extra', header: jt('reserved'), render: r => r.info?.extraGpus ?? '—' },
+            { key: 'batch', header: jt('batch'), render: r => r.info?.batch ?? '—' },
+            { key: 'target', header: jt('target'), render: r => r.info ? fmt2(r.info.targetGB) : '—' },
+            { key: 'memory', header: jt('memory'), render: r => r.info ? fmt2(r.info.weights) + ' + ' + fmt2(r.info.kv) : '—' },
+            { key: 'watts', header: jt('watts'), render: r => r.info ? fmt1(r.info.watts) : '—' },
+          ]}/>
+        </>}
+      </div>}
+    </section>}
     {report && <>
       <p className="hint">{t('workload.pdPower.basis')}</p>
       {report.storage && <p role="status">{t('workload.pdPower.io', {
@@ -187,7 +274,7 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
       <p className="caption">{t('workload.pdPower.method', {
         n: fmtInt(report.evaluated), p: fmtInt(report.referenceGpus[0]), d: fmtInt(report.referenceGpus[1]),
       })} {report.sampled && t('workload.pdPower.sampled')}</p>
-      {report.sweep && <KvSweep study={report.sweep}/>}
+      {report.sweep && <KvSweep study={report.sweep} accounting={accounting} budget={peakLimitKW}/>}
       {traceSeries.length > 0 && <details className="pd-power-trace">
         <summary>{t('workload.pdPower.trace')}</summary>
         <LineChart series={traceSeries} height={176}
@@ -195,6 +282,6 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
           refLines={[{ y: peakLimitKW, label: t('workload.pdPower.cap') }]}/>
       </details>}
     </>}
-    {result && !report && <p className="hint" role="status">{t(result.error ? 'workload.pdPower.error' : 'workload.pdPower.unavailable')}</p>}
+    {result && !report && !joint && <p className="hint" role="status">{t(result.error ? 'workload.pdPower.error' : 'workload.pdPower.unavailable')}</p>}
   </section>;
 }

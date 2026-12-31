@@ -320,11 +320,15 @@ export function evaluateStorageScenario(hall: StorageScenarioHall, workload: Wor
   // One request can use one client, not the aggregate bandwidth of every GPU server.
   // Reserve the background traffic first. Concurrent KV requests are bounded separately
   // by storageServingLimit; this is a service-time estimate without queueing.
-  const serviceMs = (id: FlowId, overhead: number) => {
+  // Equivalent M/D/1 per stage. Batch all KV bytes of one request at that stage,
+  // reserve background traffic and apportion the wait to each flow. Pipelined
+  // stages overlap, so use the slowest stage rather than summing all queues.
+  const waits = { restore: 0, spill: 0, pd: 0 };
+  const serviceMs = (id: keyof typeof waits, overhead: number) => {
     const f = flows.find(row => row.id === id);
     if (!f || !inference?.requestsPerSec) return 0;
     if (f.issue) return null;
-    let seconds = 0;
+    let seconds = 0, elapsed = 0;
     for (const k of new Set(f.path)) {
       const cost = (flow: Transfer) => flow.path.filter(key => key === k).length * stageCost(flow, k);
       const background = flows.reduce((sum, flow) => sum +
@@ -333,8 +337,15 @@ export function evaluateStorageScenario(hall: StorageScenarioHall, workload: Wor
         ? capacity[k] / hall.clientHosts : capacity[k];
       const available = Math.min(single, capacity[k] - background);
       if (!(available > 0)) return null;
-      seconds = Math.max(seconds, f.demand / inference.requestsPerSec * cost(f) / available);
+      const service = f.demand / inference.requestsPerSec * cost(f) / available;
+      const load = flows.reduce((sum, flow) => sum + (flow.id in waits ? flow.demand * cost(flow) : 0), 0);
+      const rho = load / (capacity[k] - background);
+      const share = f.demand * cost(f) / inference.requestsPerSec / (capacity[k] - background);
+      const wait = rho >= 1 ? Infinity : share * rho / (2 * (1 - rho));
+      seconds = Math.max(seconds, service);
+      elapsed = Math.max(elapsed, service + wait);
     }
+    waits[id] = (elapsed - seconds) * 1000;
     return overhead + seconds * 1000;
   };
   const readMs = serviceMs('restore', s.readLatencyMs ?? 0);
@@ -344,6 +355,22 @@ export function evaluateStorageScenario(hall: StorageScenarioHall, workload: Wor
     readMs, writeMs, sharedMs, ttftMs: readMs + sharedMs,
     tpotMs: writeMs * (s.blockingSpillPct ?? 0) / 100 / Math.max(1, inference.outputTokens),
   } : undefined;
+  const queue = Number.isFinite(waits.restore + waits.pd + waits.spill) ? {
+    readMs: waits.restore, sharedMs: waits.pd, writeMs: waits.spill,
+    tpotMs: waits.spill * (s.blockingSpillPct ?? 0) / 100 / Math.max(1, inference?.outputTokens ?? 1),
+  } : undefined;
+  // Charge the selected hall's entire installed storage fleet, including idle
+  // racks. Distribute delivered traffic in proportion to reachable media rate.
+  const utilization = media > 0 ? Math.min(1, used.media / media) : 0;
+  let storageKW = 0, missingPower = false;
+  const charge = (item: CatalogItem, count: number, connected: boolean) => {
+    if (!count) return;
+    if (!item.power) { missingPower = true; return; }
+    const { idleKW, peakKW, nameplateKW } = item.power;
+    storageKW += count * (idleKW + (connected ? utilization : 0) * Math.max(0, (peakKW ?? nameplateKW) - idleKW));
+  };
+  for (const { item, wiredGBps } of hall.targets) charge(item, 1, wiredGBps > 0 && storagePorts(item, hall.fabric).count > 0);
+  if (extra) charge(extra, extraRacks, storagePorts(extra, hall.fabric).count > 0);
   const cacheGB = !inference || s.cacheTier === 'off' ? 0
     : Math.max(s.warmCacheGB + spillGBps * s.retentionS, restoreGBps / (inference.requestsPerSec || 1));
   const requiredTB = s.datasetTB + s.checkpointTB * Math.max(s.writers, s.readers) * s.copies * s.retained
@@ -358,7 +385,7 @@ export function evaluateStorageScenario(hall: StorageScenarioHall, workload: Wor
   const spill = kvFlows.find(f => f.id === 'spill');
   const inferenceIO = inference ? { targetRps: inference.requestsPerSec, requestPathRps: requestRate(false),
     sustainableRps: requestRate(true), spillBacklogGBps: spill ? Math.max(0, spill.demand - spill.delivered) : 0 } : undefined;
-  return { flows, stages, timing, fits, missingRack, nodes, racks: hall.targets.length + (extra ? extraRacks : 0),
+  return { flows, stages, timing, queue, storageKW: missingPower ? undefined : storageKW, fits, missingRack, nodes, racks: hall.targets.length + (extra ? extraRacks : 0),
     usableTB, requiredTB, storageShortTB, ramShortGB, cacheGB, kvGB, spillGBps, restoreGBps, inferenceIO };
 }
 

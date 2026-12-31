@@ -434,7 +434,14 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
   const kCompute = (2 * nActive) / (decodeFlopsEff * 0.5);
   const weightRead = (b: number) => Math.min(weightsGB, activeGB * (1 + 0.1 * Math.log2(1 + b)));
   const io = storageTiming(inf);
-  const tpot = (b: number) => (io?.tpotMs ?? 0) / 1000 + weightRead(b) / decodeMbw + b * (kvSeqGB / decodeMbw + kCompute + decodeCommSPerToken);
+  const drafter = io?.drafter;
+  // One unsharded draft model per decode replica. Costs are serialized per round.
+  const draftSeconds = (b: number) => !drafter ? 0 : drafter.proposals * Math.max(
+    (drafter.weights / 1.2 + b * drafter.kv) / (perGpuMbw * 0.85),
+    b * 2e9 * drafter.activeB / (c.gpuFlopsPeak * 0.5));
+  const tpot = (b: number) => (io?.tpotMs ?? 0) / 1000 +
+    (io?.factor ?? 1) * (weightRead(b) / decodeMbw + b * (kvSeqGB / decodeMbw + kCompute + decodeCommSPerToken))
+    + (drafter && !drafter.measured ? draftSeconds(b) + drafter.handoffMs / 1000 : 0);
   if (!Number.isFinite(tpot(1)) || !Number.isFinite(prefillCommSPerToken)) {
     return empty(
       w,
@@ -444,7 +451,12 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
   }
   const decodeMemory = memoryPlans.find((plan) => plan.stage === 'decode' || plan.stage === 'aggregated')!;
   const decodeFreeGBPerGpu = Math.max(0, decodeMemory.usableHbmGB - decodeMemory.weightGBPerGpu);
-  const bMem = Math.max(1, Math.floor(decodeFreeGBPerGpu / Math.max(1e-9, decodeMemory.kvGBPerGpu)));
+  const shared = drafter && !drafter.dedicated ? drafter : undefined;
+  const targetSlots = Math.floor((decodeFreeGBPerGpu - (shared?.weights ?? 0)) /
+    Math.max(1e-9, decodeMemory.kvGBPerGpu + (shared?.kv ?? 0)));
+  const draftSlots = drafter?.dedicated ? Math.floor((decodeMemory.usableHbmGB - drafter.weights) / Math.max(1e-9, drafter.kv)) : Infinity;
+  if (drafter && Math.min(targetSlots, draftSlots) < 1) return empty(w, '드래프터 HBM 부족', 'Insufficient drafter HBM');
+  const bMem = Math.max(1, Math.min(targetSlots, draftSlots));
   const slo = inf.tpotSloMs / 1000;
   let lo = 1;
   let hi = bMem;
@@ -807,6 +819,7 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
       decodeTp: decode.tp, decodePp: decode.pp, decodeEp: decode.ep, decodeCp: decode.cp,
       decodeExpertMapping: decode.expertMapping ?? 'shared',
       maxBatch: bStar,
+      draftBusy: Math.min(1, draftSeconds(bStar) / tpot(bStar)),
       decodeTokPerSecPerInstance: decodeRate,
       modeledOutputTokensPerSecPerGpu,
       designOutputTokensPerSecPerGpu,

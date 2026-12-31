@@ -4,7 +4,7 @@ import {
   findModelPreset, pdProductionLimit, pdSizingPatch, simulatePdProduction, workloadPatchChanges, type InferenceXBaseline, type PdProductionModel,
 } from '../src/index.ts';
 import { llamaInferenceWorkload } from './llama-inference-fixture.ts';
-import { powerReplicaCounts } from '../src/engines/pdSizing.ts';
+import { analyzeJointPd, jointDefaults, draftEstimate, powerReplicaCounts } from '../src/engines/pdSizing.ts';
 
 function servingExample(gpus = 512) {
   const project = createGpuExampleProject('mi355x', gpus);
@@ -13,6 +13,56 @@ function servingExample(gpus = 512) {
   Object.assign(inference, { disaggregated: true, requestsPerSec: 64, inputTokens: 3072, outputTokens: 1024 });
   return { project, workload, inference };
 }
+
+describe('Joint offloading and parallelism', () => {
+  it('accounts for rejected drafts and limits the proposal to the remaining output', () => {
+    expect(draftEstimate(jointDefaults, 1024)).toEqual({ accepted: 1, factor: 1 });
+    const s = { ...jointDefaults, draftTokens: 3, acceptancePct: 80 };
+    expect(draftEstimate(s, 1024).accepted).toBeCloseTo(2.952);
+    expect(draftEstimate({ ...s, acceptancePct: 0 }, 1024).factor).toBeCloseTo(1.75);
+    expect(draftEstimate({ ...s, acceptancePct: 100 }, 2).accepted).toBe(2);
+  });
+
+  it('retunes P/D per fraction without changing the saved workload or exceeding its hit assumption', () => {
+    const project = createGpuExampleProject('mi355x', 256);
+    const w = project.workloads[0], h = project.halls[0];
+    Object.assign(w.inference!, { disaggregated: true, requestsPerSec: 32, inputTokens: 3072,
+      outputTokens: 1024, ttftSloMs: 1500, tpotSloMs: 40 });
+    w.gpuShare = 32 / 256;
+    w.storageScenarios = [{ hallId: h.id, input: { ...defaultStorageScenario(h, w), backend: 'rdmaFs', activeHosts: 4,
+      readLatencyMs: 2, writeLatencyMs: 3, blockingSpillPct: 50, rdmaConfirmed: true, restorePct: 90, spillPct: 50, fabricCapGBps: 10 } }];
+    const original = structuredClone(w);
+    const settings = { ...jointDefaults, copyMsPerGB: 5, joulesPerGB: 20, draftTokens: 3, acceptancePct: 80, draftWatts: 100 };
+    expect(analyzeJointPd(project, w, 60, h.id, { ...settings, acceptancePct: 101 })).toBeUndefined();
+    const result = analyzeJointPd(project, w, 60, h.id, settings)!;
+    expect(result.rows.map(r => r.restorePct)).toEqual([0, 22.5, 45, 67.5, 90]);
+    expect(result.best?.point?.output).toBe(Math.max(...result.rows.map(r => r.point!.output)));
+    expect(new Set(result.rows.map(r => r.point?.prefill.dp)).size).toBeGreaterThan(1);
+    for (const { point } of result.rows) {
+      expect(point!.peakKW).toBeLessThanOrEqual(60);
+      expect(point!.ttftMs).toBeLessThanOrEqual(1500);
+      expect(point!.tpotMs).toBeLessThanOrEqual(40);
+    }
+    const compare = { ...settings, stepPct: 50, modelId: 'llama3.1-8b', handoffMs: .1 };
+    const both = analyzeJointPd(project, w, 60, h.id, compare)!;
+    expect(both.rows).toHaveLength(6);
+    for (const { placement, point } of both.rows) {
+      const info = point!.draftInfo!;
+      expect(info.weights).toBeCloseTo(9.6);
+      expect(info.extraGpus).toBe(placement === 'shared' ? 0 : point!.decode.dp);
+      expect(point!.gpus).toBeLessThanOrEqual(32);
+      expect(point!.peakKW).toBeLessThanOrEqual(60);
+      expect(info.weights + info.kv + (placement === 'shared' ? info.targetGB : 0)).toBeLessThanOrEqual(288 * .9);
+    }
+    const measured = analyzeJointPd(project, w, 60, h.id, { ...compare, sharedRatio: 1.1, dedicatedRatio: .8,
+      sharedW: 120, dedicatedW: 240 })!;
+    for (const { placement, point } of measured.rows) {
+      expect(point!.draftInfo!.watts).toBeCloseTo((placement === 'shared' ? 120 : 240) * point!.decode.dp!);
+    }
+    expect(analyzeJointPd(project, w, 60, h.id, { ...compare, modelId: 'missing' })).toBeUndefined();
+    expect(w).toEqual(original);
+  }, 120000);
+});
 
 describe('P/D token production replay', () => {
   const model: PdProductionModel = {
@@ -135,7 +185,15 @@ describe('Prefill and decode sizing', () => {
       readLatencyMs: 2, writeLatencyMs: 3, blockingSpillPct: 50, fabricCapGBps: 10, restorePct: 50, spillPct: 50 };
     w.storageScenarios = [{ hallId: hall.id, input }];
     const study = () => analyzePdPowerStudy(project, w, 60, hall.id)!;
-    const sweep = study().sweep!;
+    const full = study();
+    const sweep = full.sweep!;
+    const old = analyzePdPowerStudy(project, w, 60, hall.id, 'service')!.sweep!;
+    const queued = analyzePdPowerStudy(project, w, 60, hall.id, 'queue')!.sweep!;
+    const atHalf = (s: typeof sweep) => s.rows.find(row => row.context === 3072 && row.hit === 50)!;
+    expect(atHalf(queued).readMs! - atHalf(old).readMs!).toBeCloseTo(atHalf(queued).queueMs!);
+    expect(atHalf(sweep).commonKW! - atHalf(queued).commonKW!).toBeCloseTo(atHalf(sweep).storageKW!);
+    expect(atHalf(sweep).maxOutput!).toBeLessThan(atHalf(queued).maxOutput!);
+    expect(Math.max(...full.sameBudget.tuned!.trace.map(p => p.powerKW))).toBeCloseTo(full.sameBudget.tuned!.peakKW);
     expect(sweep.rows).toHaveLength(15);
     const [base, , half, , all] = sweep.rows.filter(r => r.context === 3072);
     expect(base.commonOutput).toBe(half.commonOutput);
