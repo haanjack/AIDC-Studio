@@ -399,3 +399,39 @@ it('keeps the traffic paths mounted between quiet and busy samples in the overvi
     expect(document.querySelector('.net-demand')!.textContent).not.toContain('avg');
   }
 });
+
+it('stalls a running job for one server and preserves an overlapping NIC fault after repair',()=>{
+  useApp.setState({uiLocale:'en'});
+  const study=mi355xStudy(2);
+  study.project.workloads=[defaultTrainingWorkload('train')];
+  study.analysis=analyzeProject(study.project);
+  const before=JSON.stringify(study.project);
+  render(<ConnectivityStudy {...study} fabric="scale-out" setFabric={()=>{}} canInspect={false}/>);
+  const click=(selector:string)=>fireEvent.click(document.querySelector(selector)!);
+  const text=(selector:string)=>document.querySelector(selector)!.textContent!;
+  const seek=(time:number)=>fireEvent.change(screen.getByLabelText('Simulation time'),{target:{value:String(time)}});
+  click('[data-net-mode="workload"]');
+  const server='[data-net-fault="server"]';
+  const baseline=text('[data-net-available]');
+  seek(20);
+  click('[data-net-play]');
+  click(server);
+  expect(screen.getByText('Pause')).toBeTruthy();
+  expect(text('[data-net-estimate]')).toContain('Stalled');
+  expect(text('[data-net-available]')).not.toEqual(baseline);
+  for(let i=0;i<8;i++)expect(text('[data-net-rail="'+i+'"]')).toContain('127 / 128');
+  seek(30);
+  click('[data-net-fault="nic"]');
+  seek(40);
+  click(server);
+  expect(text('[data-net-estimate]')).toContain('87.5%');
+  expect(text('[data-net-available]')).toEqual(baseline);
+  seek(50);
+  click('[data-net-repair]');
+  expect(text('[data-net-estimate]')).not.toContain('87.5%');
+  seek(29);
+  expect(text('[data-net-estimate]')).toContain('Stalled');
+  seek(19);
+  expect(text('[data-net-available]')).toEqual(baseline);
+  expect(JSON.stringify(study.project)).toBe(before);
+});

@@ -107,6 +107,8 @@ button.net-node:hover {background:var(--surface-3)}
 .net-planes>button {min-width:132px}
 .net-rails .net-rail-range {color:var(--text-primary);font-weight:600}
 .net-player {padding:10px 0;gap:14px}
+.net-server select {max-width:min(100%,420px)}
+.net-server span {font-variant-numeric:tabular-nums}
 .net-player select:first-child {max-width:min(100%,340px)}
 .net-timeline {flex:1;min-width:160px;position:relative;height:32px}
 .net-timeline svg,.net-timeline input {position:absolute;inset:0;width:100%;height:100%;margin:0;color:var(--info-text)}

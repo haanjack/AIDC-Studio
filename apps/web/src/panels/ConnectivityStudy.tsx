@@ -9,7 +9,7 @@ import {
 } from '@aidc/core';
 import {useT, type Translator} from '../i18n/index.ts';
 import {useApp} from '../store/appStore.ts';
-import {FaultControls,FaultSummary,TrainingHistory,LoadSummary,ReplayBar,SwitchService,useNetworkReplay,type LiveTraffic,type Swap} from './NetworkReplay.tsx';
+import {ServerControl,FaultControls,FaultSummary,TrainingHistory,LoadSummary,ReplayBar,SwitchService,useNetworkReplay,type LiveTraffic,type Swap} from './NetworkReplay.tsx';
 import {fmtInt,fmtNum,fmtPct} from '../app/format.ts';
 import {openReports} from '../app/reportsNav.ts';
 import {useCableFocus} from '../app/cablingNav.ts';
@@ -569,7 +569,7 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
       </div>
     </div>}
     {!device||!group||from===to ? <p>{t('network.map.empty')}</p> : <>
-    {replaying && <><ReplayBar replay={replay}/><LoadSummary replay={replay}/><FaultSummary replay={replay}/></>}
+    {replaying && <><ReplayBar replay={replay}/><ServerControl key={replay.id} replay={replay} selected={selected}/><LoadSummary replay={replay}/><FaultSummary replay={replay}/></>}
     {testing&&<div className="net-results" role="status" data-network-path-result>
       <div>{t(impact.uplinks.count?'network.map.uplinks':'network.map.total')}
         <strong>{fault && <small>{rate(total.ratedGbps)} → </small>}{rate(total.activeGbps)}
@@ -627,7 +627,7 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
           <span>{t('network.map.installed')} <b>{rate(serviceCapacity.ratedGbps)}</b></span>
         </div>}
         {replaying&&<TrainingHistory replay={replay}/>}
-        {replaying&&<p className="caption">{replay.preview&&t('network.fault.exampleHint')} {t('network.map.workloadScope')} {replay.training&&t('network.fault.method')}</p>}
+        {replaying&&<p className="caption">{replay.preview&&t('network.fault.exampleHint')} {t('network.map.workloadScope')} {replay.training&&t('network.fault.method')} {replay.inference&&t('network.fault.inferenceMethod')}</p>}
       </div>
       <div className="net-detail">
         <div className="net-bar"><h3>{t('network.map.devices')}</h3><span>{groupName(group,project,t)} · {t(`network.map.${group.role}`)}</span>
@@ -643,7 +643,7 @@ function ConnectivitySession({project,analysis,graph:full,hallId,fabric,setFabri
           {matches.slice(page*10,page*10+10).map(n=><button className="btn sm" type="button" key={n.id} title={n.label} aria-pressed={selected===n.id}
             onClick={()=>{if(search)choose(n.id);else {setSelected(n.id);filterPorts(undefined);}}}>
             <span>{n.label}</span>
-            {n.id===failedNode?<b className="net-error">{t('network.map.down')}</b>:result.surviving?.nodes.includes(n.id)?<b className="net-active">{t('network.map.path')}</b>:
+            {n.id===failedNode||replay.faults.downHosts.has(n.id)?<b className="net-error">{t('network.map.down')}</b>:result.surviving?.nodes.includes(n.id)?<b className="net-active">{t('network.map.path')}</b>:
               visibleLeaves.has(n.id)?<b className="net-member-count">{t('network.map.hostCount',{n:visibleLeaves.get(n.id)!.liveHosts.size})}</b>:null}
           </button>)}
           {!matches.length && <span>{t('network.map.noMatches')}</span>}

@@ -2,7 +2,7 @@ import {displayTraffic,displayWindow} from './replayDisplay.ts';
 import {SwitchPicker} from './SwitchPicker.tsx';
 import {useEffect,useMemo,useState} from 'react';
 import {
-  defaultTrainingWorkload,trainingFaultHistory,faultActive,networkFaultTargets,toggleNetworkFault,workloadBottleneck,replayTrainingStep,
+  defaultTrainingWorkload,trainingFaultHistory,faultActive,networkFaultTargets,toggleNetworkFault,workloadBottleneck,trainingFaultStep,replayPlacement,workloadComputeNodes,serverImpact,
   type FaultInterval,type NetworkFault,
   catalogItems,findCatalogItem,replacementFit,workloadCapacity,workloadFrame,workloadLinks,
   type ExperimentGraph,type ExperimentLink,type ExperimentNode,type FabricTech,type Project,type ProjectAnalysis,
@@ -18,6 +18,7 @@ export type LiveTraffic = NonNullable<Replay['live']>;
 
 function useReplayFaults(graph:ExperimentGraph,time:number,enabled:boolean,failedNode:string) {
   const [events,setEvents]=useState<FaultInterval[]>([]);
+  useEffect(()=>{setEvents([]);},[graph]);
   const targets=useMemo(()=>enabled?networkFaultTargets(graph):undefined,[graph,enabled]);
   // Do not rebuild a multi-SU topology on every clock tick.
   const boundary=events.reduce((last,e)=>Math.max(last,e.start<=time?e.start:-1,
@@ -30,7 +31,7 @@ function useReplayFaults(graph:ExperimentGraph,time:number,enabled:boolean,faile
     if(enabled&&failedNode)for(const l of graph.links) {
       if(l.from===failedNode||l.to===failedNode)offline.add(l.id);
     }
-    return {active,ids,cuts,offline};
+    return {active,ids,cuts,offline,downHosts:new Set(active.map(e=>e.target.host))};
   },[graph,events,boundary,enabled,failedNode]);
   const toggle=(target:NetworkFault)=>setEvents(list=>toggleNetworkFault(list,target,time));
   return {...state,events,targets,toggle,clear:()=>setEvents([])};
@@ -59,16 +60,25 @@ export function useNetworkReplay(project:Project, analysis:ProjectAnalysis|undef
   const workload=resolved?.workloads.find(w=>w.workloadId===id);
   const trace=report?.workloadId===id?report.trafficTrace:undefined;
   const pool=resolved?.network.workloadPools?.find(p=>p.id===workload?.computePoolId);
-  const scope=useMemo(()=>workloadLinks(graph,pool?.rackIds??[]),[graph,pool]);
+  const plan=useMemo(()=>{
+    const scenario=project.workloads.find(w=>w.id===id)??(preview?example:undefined);
+    if(!enabled||!scenario||!resolved||!workload||!pool?.rackIds)return;
+    const racks=new Set(pool.rackIds);
+    return replayPlacement(workloadComputeNodes(project,resolved,scenario).filter(n=>racks.has(n.rackId)),workload);
+  },[enabled,project,id,preview,example,resolved,workload,pool]);
+  const scope=useMemo(()=>workloadLinks(graph,pool?.rackIds??[],plan?.participants),[graph,pool,plan]);
   const faults=useReplayFaults(graph,time,enabled,failedNode);
-  const {offline}=faults;
+  const {offline,active}=faults;
+  const impact=useMemo(()=>workload&&serverImpact(plan,workload,active),[plan,workload,active]);
+  const inference=report?.mode==='inference'&&impact?.output!==undefined&&workload?.outputTokensPerSec
+    ?{tokens:workload.outputTokensPerSec,throughput:impact.output/workload.outputTokensPerSec}:undefined;
   const capacity=useMemo(()=>workloadCapacity(graph,scope,offline),[graph,scope,offline]);
   const training=useMemo(()=>{
     if(!enabled||!report||report.mode!=='training'||!scope.links.size||!workload?.tokensPerSec)return;
     const remaining=workloadBottleneck(graph,scope,offline,capacity);
-    const estimate=replayTrainingStep(report,remaining);
+    const estimate=trainingFaultStep(report,remaining,scope,active);
     if(estimate)return {...estimate,tokens:workload.tokensPerSec,remaining};
-  },[enabled,report,scope,offline,capacity,graph,workload]);
+  },[enabled,report,scope,offline,capacity,graph,workload,active]);
   useEffect(()=>{
     if (!enabled||!id||cached) return;
     const worker=new Worker(new URL('../workers/analysis.worker.ts',import.meta.url),{type:'module'});
@@ -85,10 +95,11 @@ export function useNetworkReplay(project:Project, analysis:ProjectAnalysis|undef
   },[project,enabled,id,cached,preview,example]);
   const duration=trace?.length??0;
   const history=useMemo(()=>{
-    if(!enabled||report?.mode!=='training'||!duration||failedNode)return;
+    if(!enabled||!report||!duration||failedNode||!workload)return;
     if(!faults.events.length)return [{start:0,end:duration,throughput:1,lostSeconds:0}];
-    return trainingFaultHistory(graph,scope,report,faults.events,duration);
-  },[enabled,report,duration,scope,graph,faults.events,failedNode]);
+    return trainingFaultHistory(graph,scope,report,faults.events,duration,
+      report.mode==='inference'?{plan,workload}:undefined);
+  },[enabled,report,duration,scope,graph,faults.events,failedNode,plan,workload]);
   useEffect(()=>{
     if(!playing||!enabled||!duration)return;
     const start=performance.now(), initial=time;
@@ -97,14 +108,14 @@ export function useNetworkReplay(project:Project, analysis:ProjectAnalysis|undef
   },[playing,speed,duration,enabled]);
   const {start,end}=displayWindow(time,speed,playing);
   const point=useMemo(()=>trace?.[end]&&displayTraffic(trace,start,end),[trace,start,end]);
-  const live=enabled&&point?{scope,stalled:training?.step===null,frame:workloadFrame(point,capacity),playing,point}:undefined;
+  const live=enabled&&point?{scope,stalled:training?.step===null||inference?.throughput===0,frame:workloadFrame(point,capacity),playing,point}:undefined;
   const loading=!!id&&!cached&&!(response?.id===id&&response.source===project);
   const power=useMemo(()=>{
     const samples=workload?.powerTrace.slice(start,end+1);
     return samples?.length?samples.reduce((sum,p)=>sum+p.powerKW,0)/samples.length:undefined;
   },[workload,start,end]);
   const sampleCount=end-start+1;
-  return {id,scenarios,example,preview,faults,training,history,choose:(v:string)=>{faults.clear();setId(v);setTime(0);play(false);},power,live,loading,capacity,
+  return {id,scenarios,example,preview,faults,training,inference,plan,impact,history,choose:(v:string)=>{faults.clear();setId(v);setTime(0);play(false);},power,live,loading,capacity,
     report,workload,trace,time,sampleCount,speed,setSpeed,playing,play,seek:(n:number)=>{play(false);setTime(n);}};
 }
 
@@ -123,7 +134,7 @@ export function ReplayBar({replay:r}:{replay:Replay}) {
     <Select ariaLabel={t('network.traffic.scenario')} value={r.id}
       options={r.scenarios.map(w=>({value:w.id,label:w===r.example?t('network.fault.example',{name:w.name}):w.name}))} onChange={r.choose}/>
     {r.live && r.trace ? <>
-      <span>{fmtInt(r.report?.allocatedGpus)} GPU</span>
+      <span>{t('network.fault.budget')} {fmtInt(r.report?.allocatedGpus)} GPU</span>
       <button type="button" className="btn" data-net-play onClick={()=>r.play(!r.playing)}>{t(r.playing?'replay.pause':'replay.play')}</button>
       <span>{clock(r.time)} / {clock(r.trace.length)}</span>
       <div className="net-timeline">
@@ -137,6 +148,32 @@ export function ReplayBar({replay:r}:{replay:Replay}) {
       <Select ariaLabel={t('network.map.speed')} value={String(r.speed)} options={[1,2,5,10,30].map(n=>({value:String(n),label:n+'×'}))} onChange={s=>r.setSpeed(Number(s))}/>
       <strong title={r.sampleCount>1?t('network.map.mean',{n:r.sampleCount}):undefined}>{fmtPower(r.power)}</strong>
     </>:<span>{t(r.loading?'network.study.running':'network.traffic.empty')}</span>}
+  </div>;
+}
+
+export function ServerControl({replay:r,selected}:{replay:Replay;selected:string}) {
+  const t=useT();
+  const [choice,setChoice]=useState('');
+  useEffect(()=>{if(r.plan?.participants.has(selected))setChoice(selected);},[selected,r.plan]);
+  const servers=r.faults.targets?.servers;
+  const options=useMemo(()=>Array.from(r.plan?.hosts??[]).flatMap(([id,host])=>{
+    const target=servers?.get(id);
+    const stages=r.plan?.prefillReplicas?[host.prefill.length?t('network.fault.prefill'):'',
+      host.primary.length?t('network.fault.decode'):''].filter(Boolean).join(' + '):'';
+    return target?[{value:id,label:[target.label,host.gpus+' GPU',stages].filter(Boolean).join(' · ')}]:[];
+  }),[servers,r.plan,t]);
+  const current=options.find(o=>o.value===choice)??options.find(o=>o.value===selected)??options[0];
+  const target=current&&servers?.get(current.value);
+  if(!r.live||!target||!r.impact||!r.plan)return null;
+  const down=r.faults.ids.has(target.id);
+  return <div className="net-bar net-server" data-net-server>
+    <strong>{t('network.fault.server')}</strong>
+    <Select ariaLabel={t('network.fault.server')} value={current.value} options={options} onChange={setChoice}/>
+    <button type="button" data-net-fault="server" className="btn sm danger" aria-pressed={down}
+      onClick={()=>r.faults.toggle(target)}>{t(down?'network.fault.serverRestore':'network.fault.serverFail')}</button>
+    <span data-net-available>{t('network.fault.available')} <b>{r.plan.assigned-r.impact.lostGpus} / {r.plan.assigned} GPU</b></span>
+    {r.inference&&<span>{r.plan.prefillReplicas>0&&<>{t('network.fault.prefill')} {r.impact.prefill}/{r.plan.prefillReplicas} · </>}
+      {t('network.fault.decode')} {r.impact.primary}/{r.plan.replicas}</span>}
   </div>;
 }
 
@@ -201,6 +238,9 @@ export function FaultSummary({replay:r}:{replay:Replay}) {
           {changed&&<em> → {fmtInt(m.tokens*m.throughput)}</em>} tok/s</span>
         <strong className={changed?'net-error':'net-active'}>{changed?'−'+lossPct(1-m.throughput):t('network.fault.baseline')}</strong>
         {m.remaining.leaf!==1&&<span>{t('network.fault.host')} <b>{fmtPct(m.remaining.leaf,1)}</b></span>}
+      </>:r.inference?<><strong>{t('network.fault.output')}</strong>
+        <span>{fmtInt(r.inference.tokens)} → <b>{fmtInt(r.impact?.output)} tok/s</b></span>
+        {r.inference.throughput<1&&<strong className="net-error">−{lossPct(1-r.inference.throughput)}</strong>}
       </>:<span>{t(r.report?.mode==='training'?'network.fault.unavailable':'network.fault.noTraining')}</span>}
       {!!faults.active.length&&!affected&&<span>{t('network.fault.outside')}</span>}
       {!!faults.events.length&&<button type="button" className="btn sm" data-net-clear onClick={faults.clear}>{t('network.fault.clear')}</button>}
@@ -211,7 +251,7 @@ export function FaultSummary({replay:r}:{replay:Replay}) {
         const active=faults.active.includes(e);
         return <div key={e.target.id+':'+e.start} data-active={active}>
           <button type="button" onClick={()=>r.seek(e.start)} title={t('network.fault.seek')}>{clock(e.start)} – {e.end===undefined?'…':clock(e.end)}</button>
-          <strong>{t(e.target.kind==='nic'?'network.fault.nic':'network.fault.cable')}</strong>
+          <strong>{t(e.target.kind==='server'?'network.fault.server':e.target.kind==='nic'?'network.fault.nic':'network.fault.cable')}</strong>
           <span>{e.target.label}</span><span>{t('network.fault.links',{n:e.target.links.length})}</span>
           {active?<button type="button" className="btn sm" data-net-repair onClick={()=>faults.toggle(e.target)}>{t('network.map.repair')}</button>:
             <span>{t(e.start>r.time?'network.fault.pending':'network.fault.restored')}</span>}
@@ -223,8 +263,10 @@ export function FaultSummary({replay:r}:{replay:Replay}) {
 
 export function TrainingHistory({replay:r}:{replay:Replay}) {
   const t=useT();
-  const {history,training,time,trace}=r;
-  if(!training||!history||!trace)return null;
+  const {history,time,trace}=r;
+  const performance=r.training??r.inference;
+  const title=t(r.inference?'network.fault.outputHistory':'network.fault.history');
+  if(!performance||!history||!trace)return null;
   const interval=history.find(s=>s.start<=time&&time<s.end);
   if(!interval)return null;
   const lost=Math.max(0,interval.lostSeconds+(time-interval.start)*(1-interval.throughput));
@@ -236,9 +278,9 @@ export function TrainingHistory({replay:r}:{replay:Replay}) {
   const y=(value:number)=>4+44*(1-value)/(1-floor);
   const points=history.flatMap(s=>[s.start+','+y(s.throughput),s.end+','+y(s.throughput)]).join(' ');
   return <div className="net-training-history" data-net-history>
-    <div><strong>{t('network.fault.history')}</strong>
+    <div><strong>{title}</strong>
       <span>{t('network.fault.low')} <b>{fmtPct(min,Math.max(2,digits+1))}</b></span>
-      <span>{t('network.fault.loss',{time:clock(time)})} <b>{fmtInt(lost*training.tokens)}</b></span>
+      <span>{t('network.fault.loss',{time:clock(time)})} <b>{fmtInt(lost*performance.tokens)}</b></span>
     </div>
     <div className="net-history-plot">
       <div>100%<br/>{fmtPct(floor,digits)}</div>
@@ -247,7 +289,7 @@ export function TrainingHistory({replay:r}:{replay:Replay}) {
         <polyline points={points} fill="none" stroke="var(--info-text)" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
         <path d={'M'+time+',0v52'} stroke="var(--text-primary)" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
       </svg>
-      <input aria-label={t('network.fault.history')} type="range" min="0" max={trace.length-1} value={time}
+      <input aria-label={title} type="range" min="0" max={trace.length-1} value={time}
         onChange={e=>r.seek(Number(e.target.value))}/>
     </div>
     <div className="net-history-times"><span>00:00</span><span>{clock(trace.length/2)}</span><span>{clock(trace.length)}</span></div>

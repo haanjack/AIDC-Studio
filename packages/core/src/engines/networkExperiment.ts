@@ -216,11 +216,11 @@ export function experimentImpact(graph: ExperimentGraph, membership: Map<string,
 
 /** Physical links in the workload pool. Walk up the tiers only, so shared spines
  * do not pull the hosts of another pool into a workload. */
-export function workloadLinks(graph: ExperimentGraph, rackIds: readonly string[]) {
+export function workloadLinks(graph: ExperimentGraph, rackIds: readonly string[], participants?: ReadonlySet<string>) {
   const racks = new Set(rackIds);
   const tiers = ['endpoint','leaf','spine','core'] as const;
   const nodes = new Map(graph.nodes.map(n=>[n.id,n]));
-  const active = new Set(graph.nodes.filter(n=>n.role==='endpoint' && racks.has(n.rackId)).map(n=>n.id));
+  const active = new Set(graph.nodes.filter(n=>n.role==='endpoint' && racks.has(n.rackId) && (!participants || participants.has(n.id))).map(n=>n.id));
   const links = new Map<string,typeof tiers[number]>();
   for (const tier of tiers) {
     for (const link of graph.links) {

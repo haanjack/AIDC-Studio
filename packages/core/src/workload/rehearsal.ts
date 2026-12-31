@@ -38,7 +38,8 @@ function groupKey(node: ComputeNode, topology: ReplicaPlacement['topology']): st
   return node.fabricScope;
 }
 
-export function placeReplicas(nodes: ComputeNode[], request: ReplicaPlacement): PlacementTrial {
+export function placeReplicas(nodes: ComputeNode[], request: ReplicaPlacement,
+  onAssign?: (node: ComputeNode, stage: 'primary' | 'prefill', replica: number, gpus: number) => void): PlacementTrial {
   const tasks = [
     { id: 'primary' as const, replicas: request.replicas, gpusPerReplica: request.gpusPerReplica },
     ...(request.prefill ? [{ id: 'prefill' as const, ...request.prefill }] : []),
@@ -76,6 +77,7 @@ export function placeReplicas(nodes: ComputeNode[], request: ReplicaPlacement): 
           const host = group.hosts[group.cursor];
           const assigned = Math.min(needed, host.free);
           const load = hostLoads.get(host.node.id) ?? { node: host.node, gpus: 0 };
+          onAssign?.(host.node, task.id, placed, assigned);
           load.gpus += assigned;
           hostLoads.set(host.node.id, load);
           stageHosts.add(host.node.id);

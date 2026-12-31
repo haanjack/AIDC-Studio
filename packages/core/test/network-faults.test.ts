@@ -1,9 +1,10 @@
+import {readFileSync} from 'node:fs';
 import {expect,it} from 'vitest';
 import {
   analyzeProject,buildCableSchedule,buildExperimentGraph,buildSwitchUnits,createGpuExampleProject,
   defaultTrainingWorkload,faultActive,networkFaultTargets,railTopology,replayTrainingStep,
   toggleNetworkFault,trainingFaultHistory,workloadBottleneck,workloadCapacity,workloadLinks,
-  type FaultInterval,type NetworkFault,
+  type FaultInterval,type NetworkFault,replayPlacement,workloadComputeNodes,serverImpact,
 } from '../src/index.ts';
 
 it('separates cable and NIC intervals across overlap, repair, rewind and edits',()=>{
@@ -72,4 +73,51 @@ it('limits a synchronous MI355X job by host capacity and restores the exact base
   cuts.clear();
   expect(measure(cuts).step).toBeCloseTo(report.stepTimeS,12);
   expect(replayTrainingStep(report,{leaf:null,spine:1,core:1})).toBeUndefined();
+});
+
+it.each([
+  ['mi355x-amd',1024,8],['helios-mi455x',1008,32],['hgx-h100-air-4x',256,8],
+] as const)('isolates one physical server across all rails of %s', (sku,count,channels)=>{
+  const p=createGpuExampleProject(sku,count);
+  if(sku!=='hgx-h100-air-4x')p.workloads=[defaultTrainingWorkload('training')];
+  const a=analyzeProject(p);
+  const graph=buildExperimentGraph(buildCableSchedule(p,a).filter(l=>l.fabricKey==='scale-out'),buildSwitchUnits(p,a),p.equipment);
+  const targets=networkFaultTargets(graph);
+  const workload=a.workloads[0];
+  const plan=replayPlacement(workloadComputeNodes(p,a,p.workloads[0]),workload)!;
+  const id=[...plan.participants][0];
+  const server=targets.servers.get(id)!;
+  const sibling=graph.nodes.find(n=>n.id!==id&&n.role==='endpoint'&&n.rackId===graph.nodes.find(h=>h.id===id)!.rackId)!;
+  expect(server.links).toHaveLength(channels);
+  expect(server.links).not.toContain(targets.servers.get(sibling.id)!.links[0]);
+  expect(new Set(server.links)).toEqual(new Set(graph.links.filter(l=>l.from===id||l.to===id).map(l=>l.id)));
+  const events=[{target:server,start:12,end:29}];
+  const impact=serverImpact(plan,workload,events)!;
+  expect(impact.lostGpus).toBe(plan.hosts.get(id)!.gpus);
+  if(sku==='hgx-h100-air-4x'){
+    expect(impact.output).toBe(0);
+    const two=serverImpact(plan,workload,[...events,{target:targets.servers.get([...plan.participants][1])!,start:18}])!;
+    expect(two.primary).toBe(0); // a single 16-GPU replica spans two servers
+  }else{
+    const scope=workloadLinks(graph,p.equipment.map(e=>e.id),plan.participants);
+    const history=trainingFaultHistory(graph,scope,a.network.traffic!,events,60)!;
+    expect(history.map(s=>s.throughput)).toEqual([1,0,1]);
+    expect(history[2].lostSeconds).toBe(17);
+  }
+});
+
+it('keeps the MI355X P/D assignment fixed and removes only replicas on the failed host',()=>{
+  const p=JSON.parse(readFileSync(new URL('../../../examples/architecture/rail-tp4-ep1.aidc.json',import.meta.url),'utf8'));
+  const a=analyzeProject(p),w=a.workloads[0];
+  const plan=replayPlacement(workloadComputeNodes(p,a,p.workloads[0]),w)!;
+  const graph=buildExperimentGraph(buildCableSchedule(p,a).filter(l=>l.fabricKey==='scale-out'),buildSwitchUnits(p,a),p.equipment);
+  const host=[...plan.hosts].find(([,h])=>h.prefill.length===1)![0];
+  const events=[{target:networkFaultTargets(graph).servers.get(host)!,start:10,end:40}];
+  const result=serverImpact(plan,w,events)!;
+  expect(result).toMatchObject({primary:2,prefill:2,lostGpus:4});
+  expect(result.output).toBeCloseTo(w.pdProduction!.prefillRequestsPerSec!*2/3*1024);
+  const history=trainingFaultHistory(graph,workloadLinks(graph,[]),a.network.traffic!,events,60,{plan,workload:w})!;
+  expect(history[1].throughput).toBeCloseTo(result.output!/w.outputTokensPerSec!);
+  expect(history[2].throughput).toBe(1);
+  expect(history[2].lostSeconds).toBeCloseTo(30*(1-history[1].throughput));
 });

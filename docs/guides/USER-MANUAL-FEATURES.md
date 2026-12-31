@@ -101,6 +101,14 @@ For example, a 1,024-GPU MI355X deployment with four 32-node SUs uses one leaf p
 
 Capacity sums the one-way ratings of active links in the selected fabric or rail. Paging through SUs keeps that scope. Moving dashes indicate eligible links. Tier load estimates the effect of serving the same workload demand with the remaining capacity. **Path test** checks physical reachability. Use **Workload** to estimate the impact on training.
 
+### Fail and restore one server during replay
+
+In **Network configuration → Network topology → Workload**, select a job and start playback. Choose the rack and node in **Server**, then select **Fail server**. Only that server loses its assigned GPUs and links across all rails. **Restore server** leaves independent cable and NIC faults in place.
+
+A missing participant stalls synchronous training. The estimated missed tokens remain visible after recovery. Inference loses only the replicas using that server. With separate Prefill and Decode pools, the smaller surviving capacity limits output. If both pools can still serve demand, output can remain unchanged.
+
+Replay estimates a fixed placement in inventory order. It excludes migration, restart and checkpoint reload time. Inference output estimates the steady-state effect of server outages alone. Power and traffic demand above the chart remain at baseline.
+
 ### Test a cable or NIC failure during training
 
 1. In **Network topology → Workload**, select a training job. Record baseline step time and throughput.
