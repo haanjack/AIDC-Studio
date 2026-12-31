@@ -125,6 +125,30 @@ describe('Prefill and decode sizing', () => {
     expect(above.sameBudget.tuned?.output).toBe(20 * inference.outputTokens);
   });
 
+  it('compares restored KV against recomputation at matched load and enforces storage latency SLOs', () => {
+    const project = createGpuExampleProject('mi355x', 256);
+    const w = project.workloads[0], hall = project.halls[0];
+    Object.assign(w.inference!, { disaggregated: true, requestsPerSec: 32, inputTokens: 3072, outputTokens: 1024,
+      ttftSloMs: 1500, tpotSloMs: 40 });
+    w.gpuShare = 32 / 256;
+    const input = { ...defaultStorageScenario(hall, w), activeHosts: 4, backend: 'rdmaFs' as const, rdmaConfirmed: true,
+      readLatencyMs: 2, writeLatencyMs: 3, blockingSpillPct: 50, fabricCapGBps: 10, restorePct: 50, spillPct: 50 };
+    w.storageScenarios = [{ hallId: hall.id, input }];
+    const study = () => analyzePdPowerStudy(project, w, 60, hall.id)!;
+    const sweep = study().sweep!;
+    expect(sweep.rows).toHaveLength(15);
+    const [base, , half, , all] = sweep.rows.filter(r => r.context === 3072);
+    expect(base.commonOutput).toBe(half.commonOutput);
+    expect(half.commonKW!).toBeLessThan(base.commonKW!);
+    expect(half.breakEvenMs! - half.readMs!).toBeCloseTo(base.ttftMs! - half.ttftMs!);
+    expect(all.ioLimiter).toBe('stage.fabricRx');
+    input.readLatencyMs = 1600;
+    expect(study().sameBudget.tuned).toBeUndefined();
+    input.readLatencyMs = 0;
+    input.writeLatencyMs = 100000;
+    expect(study().sameBudget.tuned).toBeUndefined();
+  }, 60000);
+
   it('holds the GPU pool and active request population constant across P/D splits', () => {
     const { project, workload, inference } = servingExample(128);
     workload.gpuShare = 0.75;

@@ -8,7 +8,7 @@ import { placeReplicas } from '../workload/rehearsal.ts';
 import { buildContext } from './context.ts';
 import { analyzeCoolingCtx } from './cooling.ts';
 import { analyzeNetworkCtx } from './network.ts';
-import { storagePromptPlan, storageScenarioHall, storageServingLimit, validStorageScenario } from './storageScenario.ts';
+import { evaluateStorageScenario, type StorageScenarioHall, storagePromptPlan, storageScenarioHall, storageServingLimit, validStorageScenario } from './storageScenario.ts';
 import { analyzePowerCtx } from './power.ts';
 import { analyzeTraffic } from './traffic.ts';
 import { analysedBlueprint, inferencePowerFloorKW, simulateControlledPd, simulateWorkload, workloadEnv } from './workload.ts';
@@ -56,7 +56,23 @@ export interface PdPowerPoint {
   trace: WorkloadAnalysis['powerTrace'];
 }
 
+interface KvSweepRow {
+  context: number;
+  hit: number;
+  readMs?: number;
+  blockingMs?: number;
+  maxOutput?: number;
+  ioLimiter?: string;
+  meanKW?: number;
+  commonOutput?: number;
+  commonKW?: number;
+  ttftMs?: number;
+  tpotMs?: number;
+  breakEvenMs?: number;
+}
+
 export interface PdPowerReport {
+  sweep?: { prefill: InferenceParallelism; decode: InferenceParallelism; rows: KvSweepRow[] };
   evaluated: number;
   sampled: boolean;
   minimumPeak?: PdPowerPoint;
@@ -92,7 +108,7 @@ export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprin
   const input = storageHallId !== undefined && Array.isArray(workload.storageScenarios)
     ? workload.storageScenarios.find(row => row?.hallId === storageHallId)?.input : undefined;
   if (storageHallId !== undefined && !validStorageScenario(input)) return;
-  const plan = input && storagePromptPlan(inferencePromptTokens(inf), input);
+
   return withCatalog(resolveCatalog(project), () => {
     const ctx = buildContext(project);
     const network = analyzeNetworkCtx(ctx);
@@ -111,6 +127,12 @@ export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprin
       referenceGpus: [inferenceReplicaGpus(originalP), inferenceReplicaGpus(originalD)],
       sameOutput: {}, sameBudget: {},
     };
+    let data: StorageScenarioHall | undefined;
+    const promptFor = (w: WorkloadBlueprint, scenario = input) => {
+      if (!scenario || !data) return;
+      const timing = evaluateStorageScenario(data, w, scenario, 0).timing;
+      return { ...storagePromptPlan(inferencePromptTokens(w.inference!), scenario), timing };
+    };
     let ioLimit = Infinity;
     let checkedRate = inf.requestsPerSec;
     let checkStorage: ((rate: number) => ReturnType<typeof storageServingLimit>) | undefined;
@@ -119,14 +141,15 @@ export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprin
       if (!hall || scope.hallIds.length !== 1 || !scope.hallIds.includes(hall.id)) return;
       const nodes = buildComputeInventory(project, { clusterAnalysis: network.analysis.clusters })
         .flatMap(group => group.nodes.filter(node => scope.rackIds.has(node.rackId)));
-      const data = storageScenarioHall(project, hall, nodes, network.analysis, input);
-      checkStorage = rate => storageServingLimit(data, workload, input, rate, 0);
+      data = storageScenarioHall(project, hall, nodes, network.analysis, input);
+      checkStorage = rate => storageServingLimit(data!, workload, input, rate, 0);
       const target = checkStorage(inf.requestsPerSec);
       report.storage = { hall: hall.name, backend: input.backend, tier: input.cacheTier, target };
       // Use the installed racks only. The I/O ceiling is independent of TP/EP under fixed client counts.
       ioLimit = target.limiter ? target.requestsPerSec : Infinity;
-      if (ioLimit < Math.min(1, inf.requestsPerSec)) return report;
+
     }
+    const plan = promptFor(workload);
     const counts = (available: number, size: number, configured?: number) => {
       const max = Math.floor(available / size);
       const choices = powerReplicaCounts(max, size, configured);
@@ -141,9 +164,9 @@ export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprin
           workload, stage, layout, compute.gpuMemoryGB, compute.scaleUp.domainSize,
         )?.fits);
     };
-    const simulate = (prefill: InferenceParallelism, decode: InferenceParallelism, requestsPerSec: number) => {
+    const simulate = (prefill: InferenceParallelism, decode: InferenceParallelism, requestsPerSec: number, settings = inf, prompt = plan) => {
       const candidate = { ...scoped, calibration: undefined, inference: {
-        ...inf, [storagePrompt]: plan, requestsPerSec, prefillParallelism: { ...prefill }, decodeParallelism: { ...decode },
+        ...settings, [storagePrompt]: prompt, requestsPerSec, prefillParallelism: { ...prefill }, decodeParallelism: { ...decode },
       } };
       const traffic = analyzeTraffic({ project, ctx, network, workload: candidate });
       return simulateWorkload(candidate, workloadEnv(ctx, network, power, candidate, traffic));
@@ -157,7 +180,8 @@ export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprin
         peakKW: a.peakPowerKW, ttftMs: a.ttftMs, tpotMs: a.tpotMs, trace: a.powerTrace };
     };
     const decodeLayouts = layouts('decode', originalD);
-    for (const pLayout of layouts('prefill', originalP)) for (const dLayout of decodeLayouts) {
+    const canServe = ioLimit >= Math.min(1, inf.requestsPerSec) && (!plan || plan.timing);
+    for (const pLayout of canServe ? layouts('prefill', originalP) : []) for (const dLayout of decodeLayouts) {
       const pg = inferenceReplicaGpus(pLayout), dg = inferenceReplicaGpus(dLayout);
       const reference = pg === report.referenceGpus[0] && dg === report.referenceGpus[1];
       for (const p of counts(allocated - dg, pg, originalP.dp)) for (const d of counts(allocated - p * pg, dg, originalD.dp)) {
@@ -204,6 +228,68 @@ export function analyzePdPowerStudy(project: Project, workload: WorkloadBlueprin
           if (!tuned || best.output > tuned.output || (best.output === tuned.output && best.meanKW < tuned.meanKW)) report.sameBudget.tuned = best;
           if (reference && (!initial || best.output > initial.output || (best.output === initial.output && best.meanKW < initial.meanKW))) report.sameBudget.reference = best;
         }
+      }
+    }
+    if (data && input && input.cacheTier !== 'off') {
+      // Freeze the selected topology so different context lengths and hit rates
+      // cannot silently change replica counts. Fall back to the compute-only optimum.
+      const fixed = report.sameBudget.tuned ?? analyzePdPowerStudy(project, workload, peakLimitKW)?.sameBudget.tuned;
+      if (fixed) {
+        const { prefill, decode } = fixed;
+        const rows: KvSweepRow[] = [];
+        const hits = [...new Set([0, 25, 50, 75, 100, input.restorePct ?? 0])].sort((a,b) => a-b);
+        const contexts = new Set([Math.max(1, Math.floor(inf.inputTokens / 2)), inf.inputTokens, inf.inputTokens * 2]);
+        for (const context of contexts) {
+          const settings = { ...inf, inputTokens: context };
+          const w = { ...workload, inference: settings };
+          if (!inferenceInputValid(settings)) continue;
+          const variants = hits.map(hit => {
+            const scenario = { ...input, restorePct: hit };
+            const prompt = promptFor(w, scenario)!;
+            const row: KvSweepRow = { context, hit, readMs: prompt.timing?.readMs, blockingMs: prompt.timing?.tpotMs };
+            rows.push(row);
+            const run = (rate: number) => simulate(prefill, decode, rate, settings, prompt);
+            const at = (rate: number) => {
+              const point = passing(run(rate), prefill, decode, rate);
+              return point && point.peakKW <= peakLimitKW ? point : undefined;
+            };
+            if (prompt.timing) {
+              const capacity = Math.floor((run(1).maxRequestsPerSec ?? 0) + TOLERANCE);
+              if (Number.isFinite(capacity) && capacity >= 1) {
+                const limit = storageServingLimit(data!, w, scenario, capacity, 0);
+                let lo = 1, hi = Math.floor(limit.requestsPerSec + TOLERANCE);
+                const ioMaximum = hi;
+                while (lo <= hi) {
+                  const rate = Math.ceil((lo + hi) / 2);
+                  const point = at(rate);
+                  if (point) {
+                    row.maxOutput = point.output;
+                    row.meanKW = point.meanKW;
+                    lo = rate + 1;
+                  } else hi = rate - 1;
+                }
+                if (limit.limiter && (row.maxOutput ?? 0) === ioMaximum * inf.outputTokens) row.ioLimiter = limit.limiter;
+              }
+            }
+            return { row, at, restored: prompt.restored };
+          });
+          const baseline = variants[0];
+          if (!baseline.row.maxOutput) continue;
+          const rate = Math.min(inf.requestsPerSec, ...variants.map(v => (v.row.maxOutput ?? Infinity) / inf.outputTokens));
+          const base = baseline.at(rate);
+          for (const { row, at, restored } of variants) {
+            if (!row.maxOutput) continue;
+            const point = at(rate);
+            if (!base || !point) continue;
+            row.commonOutput = point.output;
+            row.commonKW = point.meanKW;
+            row.ttftMs = point.ttftMs;
+            row.tpotMs = point.tpotMs;
+            // Total read latency (fixed overhead plus serialization) that ties recomputation.
+            if (restored > 0) row.breakEvenMs = base.ttftMs - point.ttftMs + row.readMs!;
+          }
+        }
+        report.sweep = { prefill, decode, rows };
       }
     }
     return report;

@@ -54,6 +54,45 @@ function PowerComparison({ points, by, peakLimitKW, targetOutput }: {
   </section>;
 }
 
+function KvSweep({ study }: { study: NonNullable<PdPowerReport['sweep']> }) {
+  const { t } = useI18n();
+  const tr = (key: string) => t('workload.pdPower.kv.' + key);
+  const ms = (v?: number) => v == null ? '—' : fmt2(v);
+  const series = [...new Set(study.rows.map(row => row.context))].map((context, i) => ({
+    key: String(context), name: fmtInt(context) + ' tokens', color: ['var(--series-1)', 'var(--warning)', 'var(--series-3)'][i],
+    points: study.rows.filter(row => row.context === context).map(row => ({ x: row.hit, y: row.maxOutput ?? 0 })),
+  }));
+  const matched = series.flatMap(line => {
+    const rows = study.rows.filter(r => r.context === Number(line.key) && r.commonKW != null);
+    return rows.length ? [{ ...line, name: line.name + ' · ' + output(rows[0].commonOutput!),
+      points: rows.map(r => ({ x: r.hit, y: r.commonKW! })) }] : [];
+  });
+  return <section className="card" data-kv-sweep>
+    <h5>{tr('title')}</h5>
+    <p>Prefill {topology(study.prefill)} / Decode {topology(study.decode)}</p>
+    <p className="hint">{tr('method')}</p>
+    <div className="pd-comparison-charts">
+      <div><h5>{tr('max')}</h5>
+        <LineChart series={series} height={190} yMin={0} xFormat={v => fmt1(v) + '%'} yFormat={output}/></div>
+      {matched.length > 0 && <div><h5>{tr('common')}</h5>
+        <LineChart series={matched} height={190} yMin={0} xFormat={v => fmt1(v) + '%'} yFormat={power}/></div>}
+    </div>
+    <DataTable rows={study.rows} rowKey={r => r.context + '-' + r.hit} columns={[
+      { key: 'input', header: tr('input'), num: true, render: r => fmtInt(r.context) },
+      { key: 'hit', header: tr('hit'), num: true, render: r => fmt1(r.hit) + '%' },
+      { key: 'max', header: tr('max'), num: true, render: r => <>{r.maxOutput ? output(r.maxOutput) : '—'}
+        {r.ioLimiter && <div className="hint">{t('storageStudy.' + r.ioLimiter)}</div>}</> },
+      { key: 'power', header: tr('power'), num: true, render: r => r.meanKW == null ? '—' : power(r.meanKW) },
+      { key: 'common', header: tr('common'), num: true, render: r => r.commonKW == null ? '—' : output(r.commonOutput!) + ' · ' + power(r.commonKW) },
+      { key: 'latency', header: 'TTFT / TPOT (ms)', num: true, render: r => ms(r.ttftMs) + ' / ' + ms(r.tpotMs) },
+      { key: 'read', header: tr('read'), num: true, render: r => ms(r.readMs) + ' / ' + ms(r.breakEvenMs) },
+      { key: 'choice', header: tr('choice'), render: r => r.breakEvenMs == null ? '—' :
+        tr(Math.abs(r.breakEvenMs - r.readMs!) < 0.005 ? 'tie' : r.readMs! < r.breakEvenMs ? 'restore' : 'compute') },
+    ]}/>
+    <p className="hint">{tr('note')}</p>
+  </section>;
+}
+
 export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: {
   project: Project; workload: WorkloadBlueprint; allocatedGpus: number; accelerator?: string;
 }) {
@@ -148,6 +187,7 @@ export function PdPowerStudy({ project, workload, allocatedGpus, accelerator }: 
       <p className="caption">{t('workload.pdPower.method', {
         n: fmtInt(report.evaluated), p: fmtInt(report.referenceGpus[0]), d: fmtInt(report.referenceGpus[1]),
       })} {report.sampled && t('workload.pdPower.sampled')}</p>
+      {report.sweep && <KvSweep study={report.sweep}/>}
       {traceSeries.length > 0 && <details className="pd-power-trace">
         <summary>{t('workload.pdPower.trace')}</summary>
         <LineChart series={traceSeries} height={176}

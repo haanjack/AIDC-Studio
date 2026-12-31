@@ -25,6 +25,23 @@ function fixture(gpu: 'mi355x' | 'gb300-nvl72' = 'mi355x') {
 }
 
 describe('storage network and GPU traffic', () => {
+  it('models read and shared service before decoding and amortizes only blocking writes', () => {
+    const { w, run, input } = fixture();
+    const s = { cacheTier: 'storage' as const, restorePct: 50, spillPct: 100, readLatencyMs: 4, writeLatencyMs: 8,
+      fabricCapGBps: 3, datasetGBps: 2 };
+    const payload = inferenceKvPayload(w, 1024).gb;
+    const timing = run(s).timing!;
+    expect(timing.ttftMs).toBeCloseTo(4 + payload * 500);
+    expect(timing.tpotMs).toBe(0);
+    expect(run({ ...s, blockingSpillPct: 50 }).timing!.tpotMs).toBeCloseTo(timing.writeMs * .5 / w.inference!.outputTokens);
+    expect(run({ ...s, restorePct: 0 }).timing!.ttftMs).toBe(0);
+    expect(run({ ...s, datasetGBps: 3 }).timing).toBeUndefined();
+    const shared = run({ ...s, pdRoute: 'shared' }, { ...w, inference: { ...w.inference!, disaggregated: true } });
+    expect(shared.timing!.ttftMs).toBeGreaterThan(timing.ttftMs);
+    expect(validStorageScenario({ ...input, readLatencyMs: -1 })).toBe(false);
+    expect(validStorageScenario({ ...input, blockingSpillPct: 101 })).toBe(false);
+  });
+
   it('charges only the selected handoff to scale-out after restoring KV', () => {
     const { w, input } = fixture();
     const inf = { ...w.inference!, disaggregated: true, cachedPrefixTokens: 256 };

@@ -6,7 +6,7 @@ import { downloadText } from '../app/api.ts';
 import { useI18n } from '../i18n/index.ts';
 import { libraryCache, useApp } from '../store/appStore.ts';
 
-type NumberField = { [K in keyof StorageScenario]: StorageScenario[K] extends number | null ? K : never }[keyof StorageScenario];
+type NumberField = { [K in keyof StorageScenario]-?: StorageScenario[K] extends number | null | undefined ? K : never }[keyof StorageScenario];
 const optionalFields = new Set<NumberField>(['activeHosts', 'restorePct', 'storageGpuGBps', 'fabricCapGBps', 'readPerServerGBps', 'writePerServerGBps']);
 const countFields = new Set<NumberField>(['activeHosts', 'writers', 'readers', 'copies', 'retained', 'extraRacks']);
 const fileSystems = { lustre: 'Lustre', beegfs: 'BeeGFS', weka: 'WEKA', nfsRdma: 'NFS over RDMA' };
@@ -68,7 +68,7 @@ export function StorageTrafficStudy({ project, workload, hall, nodes, network, r
     if (validStorageScenario(next)) setDraft(next);
   };
   const fields = (...names: NumberField[]) => names.map(name => <NumericInput key={name} field={name}
-    label={tr(name)} value={input[name]} optional={tr(name === 'restorePct' ? 'useTrace' : 'optional')}
+    label={tr(name)} value={input[name] === undefined ? 0 : input[name]} optional={tr(name === 'restorePct' ? 'useTrace' : 'optional')}
     change={value => change({ [name]: value })} />);
   function save() {
     if (readOnly || !validStorageScenario(input)) return;
@@ -124,7 +124,7 @@ export function StorageTrafficStudy({ project, workload, hall, nodes, network, r
       <div className="rehearsal-fields">{fields('checkpointTB', 'writers', 'readers', 'copies', 'windowS', 'datasetGBps')}</div>
       {workload.inference && <><p className="hint">{t('storageStudy.kvBasis', { size: num(plan.kvGB * 1000, 2),
         rate: num(workload.inference.requestsPerSec, 2) })} {tr(workload.inference.disaggregated ? 'split' : 'aggregated')}</p>
-        {input.cacheTier !== 'off' && <div className="rehearsal-fields">{fields('spillPct', 'restorePct', 'retentionS', 'warmCacheGB')}</div>}</>}
+        {input.cacheTier !== 'off' && <div className="rehearsal-fields">{fields('spillPct', 'restorePct', 'retentionS', 'warmCacheGB', 'readLatencyMs', 'writeLatencyMs', 'blockingSpillPct')}</div>}</>}
     </details>
     <details><summary>{tr('sizing')}</summary>
       <div className="rehearsal-fields">

@@ -34,6 +34,10 @@ export interface StorageScenario {
   spillPct: number;
   /** Share of the non-GPU-resident prompt restored from the selected tier. Null uses the workload trace. */
   restorePct: number | null;
+  /** Fixed per-request overhead, in addition to payload serialization. */
+  readLatencyMs?: number;
+  writeLatencyMs?: number;
+  blockingSpillPct?: number;
   retentionS: number;
   warmCacheGB: number;
   dmaPerHostGBps: number;
@@ -61,7 +65,7 @@ export function defaultStorageScenario(hall: Hall, workload: WorkloadBlueprint):
     backend: 'object', filesystem: 'lustre', accessFabric: 'auto', cacheTier: workload.inference ? 'storage' : 'off',
     pdRoute: 'scaleOut', pdPayload: 'new',
     checkpointTB: 0, writers: 1, readers: 0, copies: 1, windowS: 60, datasetGBps: 0, datasetTB: 0,
-    retained: 1, spillPct: 25, restorePct: null, retentionS: 60, warmCacheGB: 0,
+    retained: 1, spillPct: 25, restorePct: null, readLatencyMs: 0, writeLatencyMs: 0, blockingSpillPct: 0, retentionS: 60, warmCacheGB: 0,
     dmaPerHostGBps: 32, stagingPerHostGBps: 16, remoteRamGBps: 50, cacheRamGB: 256,
     objectMB: 8, kvObjectMB: 1, objectOps: 2000, activeHosts: null, readPerServerGBps: null, writePerServerGBps: null,
     fabricCapGBps: null, storageGpuGBps: null,
@@ -91,6 +95,9 @@ export function validStorageScenario(value: unknown): value is StorageScenario {
     && s.copies >= 1 && s.retained >= 1 && finite(s.windowS) && s.windowS >= 0.001
     && [s.objectMB, s.kvObjectMB].every(n => finite(n, 0.001)) && finite(s.spillPct, 0, 100)
     && (s.activeHosts === null || (Number.isSafeInteger(s.activeHosts) && finite(s.activeHosts, 0, 1e6)))
+    && (s.readLatencyMs === undefined || finite(s.readLatencyMs))
+    && (s.writeLatencyMs === undefined || finite(s.writeLatencyMs))
+    && (s.blockingSpillPct === undefined || finite(s.blockingSpillPct, 0, 100))
     && (s.restorePct === null || finite(s.restorePct, 0, 100))
     && [s.fabricCapGBps, s.storageGpuGBps, s.readPerServerGBps, s.writePerServerGBps].every(n => n === null || finite(n));
 }
@@ -310,6 +317,33 @@ export function evaluateStorageScenario(hall: StorageScenarioHall, workload: Wor
     const offered = flows.filter(f => !f.issue).reduce((sum, f) => sum + f.demand * f.path.filter(k => k === id).length * stageCost(f, id), 0);
     return offered ? [{ id, offered, delivered: used[id], capacity: capacity[id] }] : [];
   });
+  // One request can use one client, not the aggregate bandwidth of every GPU server.
+  // Reserve the background traffic first. Concurrent KV requests are bounded separately
+  // by storageServingLimit; this is a service-time estimate without queueing.
+  const serviceMs = (id: FlowId, overhead: number) => {
+    const f = flows.find(row => row.id === id);
+    if (!f || !inference?.requestsPerSec) return 0;
+    if (f.issue) return null;
+    let seconds = 0;
+    for (const k of new Set(f.path)) {
+      const cost = (flow: Transfer) => flow.path.filter(key => key === k).length * stageCost(flow, k);
+      const background = flows.reduce((sum, flow) => sum +
+        (['dataset', 'checkpointWrite', 'checkpointRead'].includes(flow.id) ? flow.demand * cost(flow) : 0), 0);
+      const single = ['gpuDma', 'hostStage', 'clientTx', 'clientRx'].includes(k)
+        ? capacity[k] / hall.clientHosts : capacity[k];
+      const available = Math.min(single, capacity[k] - background);
+      if (!(available > 0)) return null;
+      seconds = Math.max(seconds, f.demand / inference.requestsPerSec * cost(f) / available);
+    }
+    return overhead + seconds * 1000;
+  };
+  const readMs = serviceMs('restore', s.readLatencyMs ?? 0);
+  const writeMs = serviceMs('spill', s.writeLatencyMs ?? 0);
+  const sharedMs = s.pdRoute === 'shared' ? serviceMs('pd', 0) : 0;
+  const timing = inference && readMs !== null && writeMs !== null && sharedMs !== null ? {
+    readMs, writeMs, sharedMs, ttftMs: readMs + sharedMs,
+    tpotMs: writeMs * (s.blockingSpillPct ?? 0) / 100 / Math.max(1, inference.outputTokens),
+  } : undefined;
   const cacheGB = !inference || s.cacheTier === 'off' ? 0
     : Math.max(s.warmCacheGB + spillGBps * s.retentionS, restoreGBps / (inference.requestsPerSec || 1));
   const requiredTB = s.datasetTB + s.checkpointTB * Math.max(s.writers, s.readers) * s.copies * s.retained
@@ -324,7 +358,7 @@ export function evaluateStorageScenario(hall: StorageScenarioHall, workload: Wor
   const spill = kvFlows.find(f => f.id === 'spill');
   const inferenceIO = inference ? { targetRps: inference.requestsPerSec, requestPathRps: requestRate(false),
     sustainableRps: requestRate(true), spillBacklogGBps: spill ? Math.max(0, spill.demand - spill.delivered) : 0 } : undefined;
-  return { flows, stages, fits, missingRack, nodes, racks: hall.targets.length + (extra ? extraRacks : 0),
+  return { flows, stages, timing, fits, missingRack, nodes, racks: hall.targets.length + (extra ? extraRacks : 0),
     usableTB, requiredTB, storageShortTB, ramShortGB, cacheGB, kvGB, spillGBps, restoreGBps, inferenceIO };
 }
 

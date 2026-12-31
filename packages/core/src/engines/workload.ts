@@ -3,7 +3,7 @@ import { clamp, type Ctx, hash32, mulberry32 } from './context.ts';
 import type { NetworkResult } from './network.ts';
 import { kvSeqEffective, moeLayerCount, peakFlopsFor } from './traffic.ts';
 import { effectiveShare, shareState } from '../workload/shares.ts';
-import { defaultInferenceParallelism, inferenceInputValid, inferenceMemoryEstimate, inferenceParallelismFor, inferencePromptTokens, inferenceReplicaGpus } from '../workload/inference.ts';
+import { storageTiming, defaultInferenceParallelism, inferenceInputValid, inferenceMemoryEstimate, inferenceParallelismFor, inferencePromptTokens, inferenceReplicaGpus } from '../workload/inference.ts';
 import { trainingMemoryEstimate } from '../workload/training.ts';
 import { calibrationMatchesHardware, inferenceCalibrationApplies } from '../workload/calibration.ts';
 import { workloadClusterPeers, workloadScope } from './workloadScope.ts';
@@ -433,7 +433,8 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
   );
   const kCompute = (2 * nActive) / (decodeFlopsEff * 0.5);
   const weightRead = (b: number) => Math.min(weightsGB, activeGB * (1 + 0.1 * Math.log2(1 + b)));
-  const tpot = (b: number) => weightRead(b) / decodeMbw + b * (kvSeqGB / decodeMbw + kCompute + decodeCommSPerToken);
+  const io = storageTiming(inf);
+  const tpot = (b: number) => (io?.tpotMs ?? 0) / 1000 + weightRead(b) / decodeMbw + b * (kvSeqGB / decodeMbw + kCompute + decodeCommSPerToken);
   if (!Number.isFinite(tpot(1)) || !Number.isFinite(prefillCommSPerToken)) {
     return empty(
       w,
@@ -483,7 +484,8 @@ function runInference(w: WorkloadBlueprint, env: WorkloadEnv, study?: Controlled
   let aggregatedInstances = 0;
   let aggregatedReplicaCapacityRps = 0;
   const cacheTransferGbps = soGbps * Math.max(1, Math.min(prefillGpus, decodeGpus));
-  const kvTransfer = cacheTransferGbps > 0 ? (kvPerTokenGB * prompt.transfer * 8) / cacheTransferGbps : 0;
+  const kvTransfer = (io?.ttftMs ?? 0) / 1000 +
+    (cacheTransferGbps > 0 ? (kvPerTokenGB * prompt.transfer * 8) / cacheTransferGbps : 0);
   const netShare = env.networkKW * (gpus / Math.max(1, env.projectGpus ?? env.clusterGpus));
   if (study) {
     const power = rack.power;
