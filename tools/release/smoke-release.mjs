@@ -106,6 +106,14 @@ async function checkDesktopWindow(executable, version) {
   const { Client } = await import('@modelcontextprotocol/client');
   const { StdioClientTransport } = await import('@modelcontextprotocol/client/stdio');
   const payload = resolve(executable, '..', mac ? '../Resources/app' : 'resources/app');
+  const manifest = JSON.parse(await readFile(join(payload, 'package.json'), 'utf8'));
+  const sourceManifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+  assert.equal(manifest.license, sourceManifest.license);
+  for (const [source, web] of [['LICENSE', 'LICENSE.txt'], ['NOTICE', 'NOTICE.txt']]) {
+    const expected = await readFile(join(root, source));
+    assert.deepEqual(await readFile(join(payload, source)), expected, `Packaged ${source} differs from the release source`);
+    assert.deepEqual(await readFile(join(payload, 'apps/web/dist', web)), expected, `Packaged ${web} differs from the release source`);
+  }
   const client = new Client({ name: 'release-check', version });
   try {
     await client.connect(new StdioClientTransport({

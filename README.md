@@ -74,7 +74,7 @@ Export bills of materials, cable schedules, drawings and 3D models from the same
 
 ## What's new
 
-**v0.1.24** This release improves equipment and drawing search, fixes deployment schedule reporting, and expands 2D and 3D consistency checks. [Release notes](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.24) · [Release history](https://github.com/haanjack/AIDC-Studio/releases)
+**v0.1.25** Desktop packages now ship under the standard Apache License 2.0. [Release notes](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.25) · [Release history](https://github.com/haanjack/AIDC-Studio/releases)
 
 ## Install and run
 
@@ -82,10 +82,10 @@ Export bills of materials, cable schedules, drawings and 3D models from the same
 
 | Edition | Run it |
 | --- | --- |
-| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.24/aidc-studio-0.1.24-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
-| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.24/aidc-studio-0.1.24-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
-| [Windows portable ZIP](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.24/aidc-studio-0.1.24-desktop-win64-portable.zip) | Extract the entire folder and run `AIDC Studio.exe`. |
-| macOS desktop ZIP: [Apple silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.24/aidc-studio-0.1.24-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.24/aidc-studio-0.1.24-desktop-macos-x64.zip) | On macOS 13 or later, extract the ZIP and move **AIDC Studio.app** to Applications. See [first-launch instructions](tools/release/README-RELEASE.md#macos--desktop). |
+| [Linux desktop tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.25/aidc-studio-0.1.25-desktop-linux64.tar.gz) | Extract and run `aidc-studio-desktop/aidc-studio`. Electron and Node.js are included. |
+| [Windows desktop installer](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.25/aidc-studio-0.1.25-desktop-win64-setup.exe) | Run the installer and open **AIDC Studio Desktop** from the Start menu. |
+| [Windows portable ZIP](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.25/aidc-studio-0.1.25-desktop-win64-portable.zip) | Extract the entire folder and run `AIDC Studio.exe`. |
+| macOS desktop ZIP: [Apple silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.25/aidc-studio-0.1.25-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.25/aidc-studio-0.1.25-desktop-macos-x64.zip) | On macOS 13 or later, extract the ZIP and move **AIDC Studio.app** to Applications. See [first-launch instructions](tools/release/README-RELEASE.md#macos--desktop). |
 
 Windows portable ZIPs are also available. GitHub lists a SHA-256 digest for each package. Check for a newer version in **Settings → About**. [Latest release](https://github.com/haanjack/AIDC-Studio/releases/latest) · [Package instructions](tools/release/README-RELEASE.md)
 
@@ -128,7 +128,7 @@ Catalogue entries distinguish public specifications, announced values and planni
 
 ## Licence
 
-The current source is licensed under the [Apache License 2.0](LICENSE). Previously published installers, including [v0.1.24](https://github.com/haanjack/AIDC-Studio/blob/v0.1.24/LICENSE), retain their accompanying terms. Third-party components and assets retain their own licenses.
+The current source and [v0.1.25 desktop packages](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.25) are licensed under the [Apache License 2.0](LICENSE). Previously published installers, including [v0.1.24](https://github.com/haanjack/AIDC-Studio/blob/v0.1.24/LICENSE), retain their accompanying terms. Third-party components and assets retain their own licenses.
 
 [Apache License 2.0](LICENSE) · [NOTICE](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 

@@ -74,7 +74,7 @@ https://github.com/user-attachments/assets/f797f9f8-6e1d-4687-bf11-cfb3f8d45c3b
 
 ## 최신 변경점
 
-**v0.1.24** 장비·도면 검색과 일정 표시를 개선하고 2D·3D 정합성 검증을 강화했습니다. [릴리스 노트](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.24) · [전체 릴리스 기록](https://github.com/haanjack/AIDC-Studio/releases)
+**v0.1.25** 데스크톱 설치 파일에 표준 Apache License 2.0을 적용했습니다. [릴리스 노트](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.25) · [전체 릴리스 기록](https://github.com/haanjack/AIDC-Studio/releases)
 
 ## 설치와 실행
 
@@ -82,10 +82,10 @@ https://github.com/user-attachments/assets/f797f9f8-6e1d-4687-bf11-cfb3f8d45c3b
 
 | 배포판 | 실행 방법 |
 | --- | --- |
-| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.24/aidc-studio-0.1.24-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
-| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.24/aidc-studio-0.1.24-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 **AIDC Studio Desktop**을 엽니다. |
-| [Windows 무설치 ZIP](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.24/aidc-studio-0.1.24-desktop-win64-portable.zip) | 압축을 모두 풀고 폴더 안의 `AIDC Studio.exe`를 실행합니다. |
-| macOS 데스크톱 ZIP: [Apple Silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.24/aidc-studio-0.1.24-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.24/aidc-studio-0.1.24-desktop-macos-x64.zip) | macOS 13 이상에서 압축을 풀고 **AIDC Studio.app**을 응용 프로그램 폴더로 옮깁니다. 처음 실행이 차단되면 [Apple 안내](https://support.apple.com/ko-kr/102445)를 참고하세요. |
+| [Linux 데스크톱판 tar.gz](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.25/aidc-studio-0.1.25-desktop-linux64.tar.gz) | 압축을 풀고 `aidc-studio-desktop/aidc-studio`를 실행합니다. Electron과 Node.js가 들어 있습니다. |
+| [Windows 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.25/aidc-studio-0.1.25-desktop-win64-setup.exe) | 설치 후 시작 메뉴에서 **AIDC Studio Desktop**을 엽니다. |
+| [Windows 무설치 ZIP](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.25/aidc-studio-0.1.25-desktop-win64-portable.zip) | 압축을 모두 풀고 폴더 안의 `AIDC Studio.exe`를 실행합니다. |
+| macOS 데스크톱 ZIP: [Apple Silicon](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.25/aidc-studio-0.1.25-desktop-macos-arm64.zip) · [Intel](https://github.com/haanjack/AIDC-Studio/releases/download/v0.1.25/aidc-studio-0.1.25-desktop-macos-x64.zip) | macOS 13 이상에서 압축을 풀고 **AIDC Studio.app**을 응용 프로그램 폴더로 옮깁니다. 처음 실행이 차단되면 [Apple 안내](https://support.apple.com/ko-kr/102445)를 참고하세요. |
 
 Windows 포터블 ZIP도 제공합니다. 각 패키지의 SHA-256 값은 GitHub 릴리스에서 확인할 수 있습니다. 사용 중인 버전과 업데이트는 **설정 → 앱 정보**에서 확인합니다. [최신 릴리스](https://github.com/haanjack/AIDC-Studio/releases/latest) · [패키지 안내](tools/release/README-RELEASE.md)
 
@@ -115,6 +115,6 @@ AIDC Studio는 ChatGPT 데스크톱과 Claude Desktop을 지원합니다. **환�
 
 카탈로그는 공개 사양, 발표 자료에 나온 수치, 설계 검토용 추정치를 구분합니다. 모델과 텍스처의 출처 및 라이선스는 자산 목록에서 확인할 수 있습니다. [자산 출처](apps/web/public/assets/CREDITS.json) · [벤치마크 출처](docs/INFERENCE-BENCHMARKS.md)
 
-[현재 소스 코드에는 Apache License 2.0](LICENSE)이 적용됩니다. 이미 배포한 [v0.1.24](https://github.com/haanjack/AIDC-Studio/blob/v0.1.24/LICENSE) 등 기존 릴리스의 설치 파일은 각 버전에 동봉된 조건을 따릅니다. 제3자 구성 요소와 자산에는 각 라이선스가 적용됩니다.
+현재 소스 코드와 [v0.1.25 데스크톱 설치 파일](https://github.com/haanjack/AIDC-Studio/releases/tag/v0.1.25)에는 [Apache License 2.0](LICENSE)이 적용됩니다. 이미 배포한 [v0.1.24](https://github.com/haanjack/AIDC-Studio/blob/v0.1.24/LICENSE) 등 기존 릴리스의 설치 파일은 각 버전에 동봉된 조건을 따릅니다. 제3자 구성 요소와 자산에는 각 라이선스가 적용됩니다.
 
 [Apache License 2.0](LICENSE) · [NOTICE](NOTICE) · [제3자 라이선스](THIRD_PARTY_NOTICES.md) · [상표 안내](TRADEMARKS.md)
