@@ -31,6 +31,7 @@ import {
   type Project,
   type ProjectAnalysis,
 } from '../src/index.ts';
+import { termRe } from './guard-terms.ts';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const PROJECTS = join(REPO, 'data/projects');
