@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import { drawingPodLabel, type DrawingSheetMeta } from '@aidc/core';
 import { currentUiLocale, useT } from '../../i18n/index.ts';
-import { SERIES_ORDER, duOf, faceOf, hallOf, seriesOf, type SheetFilters } from './model.ts';
+import { DEFAULT_FILTERS, hasSheetFilters, SERIES_ORDER, duOf, faceOf, hallOf, seriesOf, type SheetFilters } from './model.ts';
 
 export interface SheetPickerProps {
   all: readonly DrawingSheetMeta[];
@@ -44,6 +44,7 @@ export function SheetPicker({ all, filtered, filters, onFilters, selectedId, onS
             {duOpts.map((d) => <option key={d} value={d}>{drawingPodLabel(d, currentUiLocale(), d)}</option>)}
           </select>
         )}
+        {hasSheetFilters(filters) && <button type="button" className="btn sm" data-reset-filters onClick={() => onFilters(DEFAULT_FILTERS)}>{t('catalog.filter.reset')}</button>}
         {hasFaces && (
           <div className="seg dwg-face" role="radiogroup" aria-label={t('drawings.filter.face')}>
             {(['F', 'R', 'both'] as const).map((f) => (

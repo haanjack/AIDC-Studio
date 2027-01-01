@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  analyzeProject, applyHallLayout, auditHallGeometry, cableRunPaths, chooseLayoutGrid, CORRIDOR_DEFAULTS, createNvidiaReferenceProject,
+  analyzeProject, applyHallLayout, auditHallGeometry, cableRunPaths, chooseLayoutGrid, CORRIDOR_DEFAULTS, createNvidiaReferenceProject, createGpuExampleProject,
   defaultServicesZone, findCatalogItem, generateHallLayout, growHallToFit, layoutOptionsFromProject, nextPodIndex, normalizePlacement, notchKeepouts, resolveLayoutTemplate, TCS_CDU_FLANGE_TIER_ALLOWANCE_M,
   rowEndWalls, roundUpToGrid, type DrawingCut, type EquipmentInstance, type HallLayoutOptions, type Prim, type Project, type ProjectAnalysis,
   createSheetContext, openDrawingSet, viewportPaperToWorld, viewportWorldToPaper, type DrawingViewport,
@@ -132,6 +132,13 @@ const pod = createRefPodFixture();
 const lazy = new Map<string, Case>();
 const CASES: [string, () => Case][] = [
   ['reference', () => ({ name: 'reference', project: ref, analysis: analyzeProject(ref) })],
+  ...([['mi355x', 512], ['helios-mi455x', 216], ['gb300-nvl72', 144]] as const).map(([gpu, count]): [string, () => Case] => {
+    const name = gpu + '-' + count;
+    return [name, () => {
+      const project = createGpuExampleProject(gpu, count);
+      return { name, project, analysis: analyzeProject(project) };
+    }];
+  }),
   ['ref-pod', () => ({ name: 'ref-pod', project: pod, analysis: null })],
   ['helios-2pod', () => ({ name: 'helios-2pod', project: template('std-orw-liquid-sidecar-du', 2, 'amd-helios-mi455x'), analysis: null })],
   ['y-oriented', () => ({ name: 'y-oriented', project: yOriented(ref), analysis: null })],
@@ -355,13 +362,27 @@ describe('T3 (b) section u / z extents = prim (±1 mm); datums = hallDatums + Ha
             p.system === 'cdu-return' && p.a.z + od(p) / 2 < z('T2')! &&
             rowHeaders.some((s) => s.system === 'cdu-supply' && s.rowId === p.rowId && within(s.a.z, z('pipe')!) && p.a.z - s.a.z >= (od(p) + od(s)) / 2 - 1e-3 &&
               (Math.abs(p.a.x - p.b.x) < 1e-6 ? Math.abs(s.a.x - p.a.x) < 1e-3 && Math.abs(s.b.x - s.a.x) < 1e-6 : Math.abs(s.a.y - p.a.y) < 1e-3 && Math.abs(s.b.y - s.a.y) < 1e-6));
-          for (const p of rowHeaders) expect(within(p.a.z, z('pipe')!) || stackedOver(p), `${p.id} z ${p.a.z}`).toBe(true);
+          // Helios keeps the return at the cross-header level until the rack takeoff.
+          const raisedHeliosReturn = (p: Prim) => p.system === 'cdu-return' && p.a.z > z('pipe')! && p.a.z + od(p) / 2 < z('T2')!
+            && c.project.equipment.some(e => e.hallId === hall.id && e.rowId === p.rowId && findCatalogItem(e.catalogId)?.asset?.parametricDetail === 'helios-rack')
+            && hp.prims.some(q => q.emitter === 'pipe' && q.system === p.system && q.podId === p.podId && q.meta?.part === 'cross'
+              && within(q.a.z, p.a.z) && within(q.b.z, p.a.z));
+          for (const p of rowHeaders) expect(within(p.a.z, z('pipe')!) || stackedOver(p) || raisedHeliosReturn(p), `${p.id} z ${p.a.z}`).toBe(true);
           // one derivation: every segment of every run of HallPrims.pipes is a pipe prim (pod detail), every fitting a fitting prim
           const ids = new Set(hp.prims.map((p) => p.id));
           for (const run of hp.pipes!.runs) {
             const segs = run.points.slice(1).filter((q, i) => Math.hypot(q.x - run.points[i].x, q.y - run.points[i].y, q.z - run.points[i].z) >= 1e-6).length;
-            const got = hp.prims.filter((p) => p.emitter === 'pipe' && p.meta?.runId === run.id).length;
+            const got = hp.prims.filter((p) => p.emitter === 'pipe' && p.meta?.runId === run.id && p.meta.kind === run.kind).length;
             expect(got, `${name}/${hall.id} ${run.id}`).toBe(segs);
+          }
+          for (const connection of hp.pipes!.rackConnections ?? []) {
+            const parts = hp.prims.filter(p => p.meta?.kind === 'rack-handoff' && p.refId === connection.id);
+            expect(parts).toHaveLength(connection.points.length - 1);
+            parts.forEach((part, i) => {
+              expect(part.meta?.runId).toBe(connection.branchRunId);
+              expect(part.a).toEqual(connection.points[i]);
+              expect(part.b).toEqual(connection.points[i + 1]);
+            });
           }
           for (const f of hp.pipes!.fittings) expect(ids.has(`fitting:${f.id}`), f.id).toBe(true);
         }

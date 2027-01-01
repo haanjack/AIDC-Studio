@@ -1,7 +1,6 @@
 import {
   canonicalConnector,
   canonicalFacilityPrecheck,
-  canonicalSeedNote,
   canonicalSpecSource,
   canonicalStandardLevel,
   neutralRackClass,
@@ -26,8 +25,7 @@ export const scalableUnitTag = (tag: string): string => tag.replace(/(^|-)DU(?=\
  * `upgradeProject(p)` is pure and idempotent. It runs at every load (server storage + version snapshots, web store) and:
  *  1. rewrites legacy spec-source tags of project catalog / cable extensions;
  *  2. canonicalises enum keys inside an existing standards profile (connector, facility pre-check, item standard levels);
- *  3. adds `standards` = `inferProfile(p)` with `inferred: true` when the project has none (checks stay advisory);
- *  4. replaces the unedited seed note of the retired blueprint generator with today's neutral seed note (`canonicalSeedNote`).
+ *  3. adds `standards` = `inferProfile(p)` with `inferred: true` when the project has none (checks stay advisory).
  * It also replaces references to the retired, non-installable Helios rack variant with the standard dual-plane rack.
  * Returns the input object itself when nothing changes.
  */
@@ -93,8 +91,6 @@ export function upgradeProject(p: Project): Project {
     patch({ halls: out.halls.map((h) => brokenOverride(h) ? withoutHallStandards(h) : h.standards ? withHallStandards(h, canonicalOverride(h.standards)) : h) });
   }
 
-  // 4. the unedited seed note of the retired blueprint generator → today's neutral seed note (display text only)
-  if (p.notes?.some((n) => canonicalSeedNote(n) !== n)) patch({ notes: p.notes.map((n) => canonicalSeedNote(n)) });
   return out;
 }
 

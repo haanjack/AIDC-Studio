@@ -75,6 +75,7 @@ const catalog: Record<string, string> = {
   'catalog.newItemName': 'New item',
 
   // ── list / filters ──
+  'catalog.filter.reset': 'Reset filters',
   'catalog.filter.title': 'Filters',
   'catalog.filter.categoryAll': 'Type: all',
   'catalog.filter.vendorAll': 'Vendor: all',

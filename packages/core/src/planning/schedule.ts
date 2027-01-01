@@ -1,5 +1,14 @@
-import type {Project, ScheduleAnalysis} from '../model/types.ts';
+import type {DeploymentWave, EquipmentInstance, Project, ScheduleAnalysis} from '../model/types.ts';
 import type {ScheduleAdjustment, ScheduleBaseline} from './types.ts';
+
+// Explicit equipment assignment takes precedence over SU membership.
+// An unassigned item is installed with the first wave.
+export function scheduleWaveId(waves: readonly DeploymentWave[], e: Pick<EquipmentInstance, 'waveId' | 'podId'>) {
+  if (e.waveId && waves.some(w => w.id === e.waveId)) return e.waveId;
+  const podId = e.podId;
+  const wave = podId ? waves.find(w => w.podIds.includes(podId)) : undefined;
+  return wave?.id ?? waves[0]?.id ?? 'wave-all';
+}
 
 export const validPlanningDate = (value: unknown): value is string => typeof value === 'string'
   && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value))

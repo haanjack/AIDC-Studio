@@ -127,6 +127,9 @@ export interface SheetFilters {
   face: FaceFilter;
   q: string;
 }
+export function hasSheetFilters(filters: SheetFilters) {
+  return (Object.keys(DEFAULT_FILTERS) as (keyof SheetFilters)[]).some(k => filters[k] !== DEFAULT_FILTERS[k]);
+}
 export const DEFAULT_FILTERS: SheetFilters = { series: 'all', hall: 'all', du: 'all', face: 'both', q: '' };
 
 /** initial consonants (Hangul Compatibility Jamo code points, U+3131…U+314E) in syllable-block order */

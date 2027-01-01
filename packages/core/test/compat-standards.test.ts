@@ -11,7 +11,6 @@ import {
   canonicalFacilityPrecheck,
   canonicalNicFormFactor,
   canonicalScaleUp,
-  canonicalSeedNote,
   canonicalSpecSource,
   canonicalStandardLevel,
   canonicalTemplateGroup,
@@ -32,7 +31,6 @@ import {
   type Project,
   type ProjectAnalysis,
 } from '../src/index.ts';
-import { termRe } from './guard-terms.ts';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const PROJECTS = join(REPO, 'data/projects');
@@ -99,9 +97,7 @@ describe('compat: stored projects (read-only copies of data/projects)', () => {
         ...(typeof e.meta?.rcu==='string'?{meta:{...e.meta,rcu:scalableUnitTag(e.meta.rcu)}}:{}),
       })),
     });
-    // listed change (QA ui-wording): the unedited retired seed note becomes the neutral seed note; every other note is untouched
-    expect(upNotes).toEqual(rawNotes.map((n) => canonicalSeedNote(n)));
-    expect(JSON.stringify(upNotes)).not.toMatch(termRe('<T>|<t>|<Tt>'));
+    expect(upNotes).toEqual(rawNotes);
     expect(upHalls.map((h) => ({ ...h, layoutPolicy: h.layoutPolicy && { ...h.layoutPolicy, templateId: 'x' } }))).toEqual(rawHalls.map((h) => ({ ...h, layoutPolicy: h.layoutPolicy && { ...h.layoutPolicy, templateId: 'x' } })));
     // identical analysis
     const a0 = fingerprint(analyzeProject(structuredClone(raw)));
@@ -215,28 +211,5 @@ describe('compat: inferred profiles (proposal §2.5)', () => {
   it('the reference project writes neutral template ids only', () => {
     const { project } = createNvidiaReferenceProject({ pods: 1 });
     for (const h of project.halls) if (h.layoutPolicy) expect(findLayoutTemplate(h.layoutPolicy.templateId)).toBeDefined();
-  });
-});
-
-// QA ui-wording (2026-09-15): the stored live project and its snapshots still carried the retired generator's design-basis note, whose
-// id and body name the retired blueprint. Only the byte-identical seed note is replaced; the stored copies supply it (no test re-spells it).
-describe('compat: retired seed note', () => {
-  const legacy = stored.flatMap((s) => s.project.notes ?? []).find((n) => canonicalSeedNote(n) !== n);
-
-  it.skipIf(!legacy)('the unedited seed note becomes the sample seed note, once', () => {
-    const n = legacy!;
-    const up = canonicalSeedNote(n);
-    expect(up).not.toBe(n);
-    expect(JSON.stringify(up)).not.toMatch(termRe('<T>|<t>|<Tt>'));
-    expect(canonicalSeedNote(up)).toBe(up);
-    const sampleNote = createNvidiaReferenceProject().project.notes.find((x) => x.id === up.id);
-    expect(sampleNote).toEqual(up);
-  }, 300_000);
-
-  it.skipIf(!legacy)('an edited copy of the seed note is left alone', () => {
-    const n = legacy!;
-    for (const edited of [{ ...n, body: `${n.body}\n- 추가 메모` }, { ...n, title: '설계 기준 (수정)' }, { ...n, id: 'note-user' }]) expect(canonicalSeedNote(edited)).toBe(edited);
-    const p = { ...stored[0].project, notes: [{ ...n, body: `${n.body} ` }] } as Project;
-    expect(upgradeProject(p).notes).toBe(p.notes);
   });
 });

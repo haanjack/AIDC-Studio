@@ -4,7 +4,7 @@ import { drawingPodLabel, type DrawingSheetMeta } from '@aidc/core';
 import { currentUiLocale, useT } from '../../i18n/index.ts';
 import { Icon } from '../../ui/icons.tsx';
 import {
-  ROW_H, SERIES_ORDER, buildTree, defaultOpen, duOf, faceOf, flattenTree, hallOf, paperBadge, pathTo, seriesOf,
+  ROW_H, DEFAULT_FILTERS, hasSheetFilters, SERIES_ORDER, buildTree, defaultOpen, duOf, faceOf, flattenTree, hallOf, paperBadge, pathTo, seriesOf,
   type ListRow, type SeriesId, type SheetFilters,
 } from './model.ts';
 
@@ -172,6 +172,7 @@ export function SheetList({ all, filtered, filters, onFilters, selectedId, onSel
               {duOpts.map((d) => <option key={d} value={d}>{drawingPodLabel(d, currentUiLocale(), d)}</option>)}
             </select>
           )}
+          {hasSheetFilters(filters) && <button type="button" className="btn sm" data-reset-filters onClick={() => onFilters(DEFAULT_FILTERS)}>{t('catalog.filter.reset')}</button>}
           {hasFaces && (
             <div className="seg dwg-face" role="radiogroup" aria-label={t('drawings.filter.face')} title={t('drawings.filter.faceTitle')}>
               {(['F', 'R', 'both'] as const).map((f) => (

@@ -1,4 +1,4 @@
-import { computeCountsByPod, findCatalogItem, type DeploymentWave, type ScheduleSettings } from '@aidc/core';
+import { computeCountsOf, scheduleWaveId, findCatalogItem, type DeploymentWave, type ScheduleSettings } from '@aidc/core';
 import { useApp } from '../store/appStore.ts';
 import { daysBetween, fmtDate, fmtInt, fmtPower } from '../app/format.ts';
 import { LineChart } from '../ui/charts.tsx';
@@ -18,12 +18,19 @@ export function SchedulePanel() {
   const set = <K extends keyof ScheduleSettings>(k: K, v: ScheduleSettings[K]) => update((d) => { d.schedule[k] = v; });
   const setCrew = (k: keyof ScheduleSettings['crews'], v: number) => update((d) => { d.schedule.crews[k] = v; });
 
-  // stream T4 (#6): GPU and accelerator-slot chip counts per SU from catalog data (accelerator-slot racks are not GPUs)
-  const countsByPod = computeCountsByPod(project.equipment, findCatalogItem);
-  const hasAccelerators = [...countsByPod.values()].some((c) => c.accelerators > 0);
+  const counts = new Map(sch.waves.map(w => [w.id, { gpus: 0, accelerators: 0, pods: new Set<string>() }]));
+  for (const e of project.equipment) {
+    const row = counts.get(scheduleWaveId(sch.waves, e));
+    if (!row) continue;
+    if (e.podId) row.pods.add(e.podId);
+    const chips = computeCountsOf(e, findCatalogItem(e.catalogId));
+    row.gpus += chips.gpus;
+    row.accelerators += chips.accelerators;
+  }
+  const hasAccelerators = [...counts.values()].some(c => c.accelerators > 0);
 
   return (
-    <div className="grid-auto">
+    <div className="grid-auto schedule-grid">
       <ScheduleDeliveryTools key={project.id} />
       <div className="card">
         <h3>{tr('schedule.settings.title')}</h3>
@@ -46,14 +53,14 @@ export function SchedulePanel() {
         <h3><Term id="wave">{tr('schedule.waves.title')}</Term></h3>
         <DataTable
           columns={[
-            { key: 'n', header: tr('schedule.waves.col.wave'), render: (w: DeploymentWave) => <input key={`${project.id}|${w.id}|${w.name}`} type="text" defaultValue={w.name} onBlur={(e) => { const val = e.target.value; if (val !== w.name) update((d) => { const row = d.schedule.waves.find((x) => x.id === w.id); if (row) row.name = val; }); }} /> },
-            { key: 'p', header: tr('drawings.filter.du'), render: (w) => w.podIds.map(p => p.startsWith('pod-') ? tr('shell.label.pod',{n:p.slice(4)}) : p).join(', ') || '—' },
-            { key: 'g', header: 'GPU', num: true, render: (w) => fmtInt(w.podIds.reduce((a, p) => a + (countsByPod.get(p)?.gpus ?? 0), 0)) },
-            ...(hasAccelerators ? [{ key: 'acc', header: <span title={tr('schedule.waves.col.acceleratorsTip')}>{tr('schedule.waves.col.accelerators')}</span>, num: true, render: (w: DeploymentWave) => fmtInt(w.podIds.reduce((a, p) => a + (countsByPod.get(p)?.accelerators ?? 0), 0)) }] : []),
-            { key: 't', header: tr('schedule.waves.col.target'), render: (w) => <input type="date" value={w.targetReadyDate ?? ''} onChange={(e) => { const val = e.target.value || undefined; update((d) => { const row = d.schedule.waves.find((x) => x.id === w.id); if (row) row.targetReadyDate = val; }); }} /> },
+            { key: 'n', header: tr('schedule.waves.col.wave'), render: (w: DeploymentWave) => <input aria-label={tr('schedule.waves.col.wave') + ' · ' + w.name} key={`${project.id}|${w.id}|${w.name}`} type="text" defaultValue={w.name} onBlur={(e) => { const val = e.target.value.trim() || w.name; e.target.value = val; if (val !== w.name) update((d) => { const row = d.schedule.waves.find((x) => x.id === w.id); if (row) row.name = val; }); }} /> },
+            { key: 'p', header: tr('drawings.filter.du'), render: (w) => [...counts.get(w.id)!.pods].sort().map(p => p.startsWith('pod-') ? tr('shell.label.pod',{n:p.slice(4)}) : p).join(', ') || '—' },
+            { key: 'g', header: 'GPU', num: true, render: (w) => fmtInt(counts.get(w.id)?.gpus ?? 0) },
+            ...(hasAccelerators ? [{ key: 'acc', header: <span title={tr('schedule.waves.col.acceleratorsTip')}>{tr('schedule.waves.col.accelerators')}</span>, num: true, render: (w: DeploymentWave) => fmtInt(counts.get(w.id)?.accelerators ?? 0) }] : []),
+            { key: 't', header: tr('schedule.waves.col.target'), render: (w) => <input aria-label={tr('schedule.waves.col.target') + ' · ' + w.name} type="date" value={w.targetReadyDate ?? ''} onChange={(e) => { const val = e.target.value || undefined; update((d) => { const row = d.schedule.waves.find((x) => x.id === w.id); if (row) row.targetReadyDate = val; }); }} /> },
             {
               key: 'st', header: tr('schedule.waves.col.forecast'), render: (w) => {
-                const m = sa?.milestones.find((x) => x.id.includes(w.id));
+                const m = sa?.milestones.find((x) => x.id === `ms-rfs-${w.id}`);
                 if (!m) return '–';
                 if (!w.targetReadyDate) return fmtDate(m.date);
                 const late = daysBetween(w.targetReadyDate, m.date);

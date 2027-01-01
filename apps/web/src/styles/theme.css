@@ -411,6 +411,8 @@ button.brand:hover { color: var(--accent); }
 .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--card-space); }
 .grid-auto { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-space); align-items: start; }
 .main.wide .grid-auto { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+.main.wide .grid-auto.schedule-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(480px, 45%)), 1fr)); }
+.schedule-grid .fields-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
 .grid-auto > .card + .card { margin-block-start: 0; }
 .power-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; container: power / inline-size; }
 .power-load-summary { grid-column: 1 / -1; }

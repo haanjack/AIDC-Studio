@@ -356,6 +356,7 @@ export function validateProjectCtx(ctx: Ctx, r: Inputs): Issue[] {
     if (!w.targetReadyDate) continue;
     const rfs = sch.milestones.find((m) => m.id === `ms-rfs-${w.id}`)?.date;
     for (const f of project.site.utility) {
+      if (w.utilityFeedIds && !w.utilityFeedIds.includes(f.id)) continue;
       if (parseISO(f.availableFrom) > parseISO(w.targetReadyDate)) add({ id: `schedule-utility-${f.id}-${w.id}`, severity: 'error', domain: 'schedule', message: `${f.name} 가용일(${f.availableFrom})이 ${w.name} 목표일(${w.targetReadyDate})보다 늦습니다.`, suggestion: '한전 수전 일정 협의 또는 목표일 조정이 필요합니다.', messageEn: `${f.name} available from ${f.availableFrom}, after the ${w.name} target date (${w.targetReadyDate}).`, suggestionEn: 'Negotiate the utility schedule or move the target date.' });
     }
     if (rfs && parseISO(rfs) > parseISO(w.targetReadyDate)) add({ id: `schedule-late-${w.id}`, severity: 'warning', domain: 'schedule', message: `${w.name} 예상 준공일 ${rfs}이 목표일 ${w.targetReadyDate}보다 늦습니다.`, suggestion: '장납기 품목 조기 발주, 작업조 증원, 웨이브 분할을 검토하세요.', messageEn: `${w.name} forecast ready-for-service ${rfs} is after the target ${w.targetReadyDate}.`, suggestionEn: 'Order long-lead items early, add crews or split the wave.' });

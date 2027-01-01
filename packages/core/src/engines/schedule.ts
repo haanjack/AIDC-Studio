@@ -4,7 +4,7 @@ import type { CatalogItem, PowerAnalysis, ScheduleAnalysis, ScheduleSettings, Sc
 import { addDays, builtHallIds, type Ctx, IT_LOAD_CATEGORIES, parseISO, type Placed } from './context.ts';
 import type { CoolingResult } from './cooling.ts';
 import type { NetworkResult } from './network.ts';
-import { validateScheduleAdjustments } from '../planning/schedule.ts';
+import { scheduleWaveId, validateScheduleAdjustments } from '../planning/schedule.ts';
 
 /**
  * Deployment schedule (CPM).
@@ -73,13 +73,8 @@ export function analyzeScheduleCtx(ctx: Ctx, r: { network: NetworkResult; coolin
 
   // waves & membership
   const waves = s.waves.length ? s.waves : [{ id: 'wave-all', name: 'All', podIds: [...new Set(ctx.placed.map((p) => p.e.podId).filter((x): x is string => !!x))] }];
-  const waveOf = (p: Placed): string => {
-    if (p.e.waveId && waves.some((w) => w.id === p.e.waveId)) return p.e.waveId;
-    const w = waves.find((wv) => p.e.podId && wv.podIds.includes(p.e.podId));
-    return (w ?? waves[0]).id;
-  };
   const inWave = new Map<string, Placed[]>(waves.map((w) => [w.id, []]));
-  for (const p of ctx.placed) inWave.get(waveOf(p))?.push(p);
+  for (const p of ctx.placed) inWave.get(scheduleWaveId(waves, p.e))?.push(p);
 
   const ofCategory = (cat: string) => ctx.placed.filter((p) => p.item.category === cat);
   const itItems = ctx.placed.filter((p) => IT_LOAD_CATEGORIES.has(p.item.category));

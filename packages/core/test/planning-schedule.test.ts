@@ -5,11 +5,15 @@ const adjustment=(taskId:string,patch:Partial<ScheduleAdjustment>):ScheduleAdjus
 describe('delivery schedule changes',()=>{
   it('unblocks an independently supplied first wave while retaining the late final feed milestone',()=>{
     const q=structuredClone(p);q.site.utility[1].availableFrom='2030-01-01';
+    q.schedule.waves[0].targetReadyDate='2029-01-01';
     const delayed=analyzeProject(q);q.schedule.waves[0].utilityFeedIds=[q.site.utility[0].id];
     const phased=analyzeProject(q),id=q.schedule.waves[0].id;
     expect(phased.schedule.tasks.find(t=>t.id===id+'-cx-l3')?.dependsOn).toContain(id+'-energize');
     expect(phased.schedule.tasks.find(t=>t.id===id+'-handover')!.end<delayed.schedule.tasks.find(t=>t.id===id+'-handover')!.end).toBe(true);
     expect(phased.schedule.milestones.find(m=>m.id==='ms-utility-'+q.site.utility[1].id)!.date>='2030-01-01').toBe(true);
+    const lateFeed = 'schedule-utility-'+q.site.utility[1].id+'-'+id;
+    expect(delayed.issues.some(issue=>issue.id===lateFeed)).toBe(true);
+    expect(phased.issues.some(issue=>issue.id===lateFeed)).toBe(false);
   });
   it('uses actual completion for successors and reports the actual duration',()=>{
     const q=structuredClone(p);q.schedule.adjustments=[adjustment('design',{actualStart:'2027-01-01',actualEnd:'2027-01-21'})];

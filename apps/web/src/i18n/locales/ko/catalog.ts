@@ -75,6 +75,7 @@ const catalog: Record<string, string> = {
   'catalog.newItemName': '새 항목',
 
   // ── 목록 / 필터 ──
+  'catalog.filter.reset': '필터 초기화',
   'catalog.filter.title': '필터',
   'catalog.filter.categoryAll': '종류: 전체',
   'catalog.filter.vendorAll': '제조사: 전체',

@@ -13,7 +13,7 @@ import type { ConnectorKey, FacilityPrecheckKey, NicFormFactor, RackFormKey, Sca
  */
 
 /**
- * Prefix of the retired asset tag and seed-note id, built from character codes so that no source file spells the
+ * Prefix of the retired asset tag, built from character codes so that no source file spells the
  * abbreviation (P6 term guard, DECISIONS-v2-2 §I "추가 지시": the term stays in README.md only).
  */
 // Shifted codes: a plain String.fromCharCode(…) of literals is folded back into the literal by the web bundle minifier.
@@ -129,48 +129,6 @@ const META_RACK_FORM: Readonly<Record<string, RackFormKey>> = {
 };
 export function rackFormFromMeta(v: unknown): RackFormKey | undefined {
   return typeof v === 'string' ? own(META_RACK_FORM, v) : undefined;
-}
-
-// ───────────────────────────── seed notes ─────────────────────────────
-
-/** FNV-1a (32-bit) over UTF-16 code units, twice with different seeds → 16 hex digits. Identifies retired seed text without storing it. */
-function textKey(s: string): string {
-  const fnv = (seed: number) => {
-    let h = seed >>> 0;
-    for (let i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16777619) >>> 0;
-    }
-    return h.toString(16).padStart(8, '0');
-  };
-  return fnv(2166136261) + fnv(2166136261 ^ 0x5bd1e995);
-}
-
-/**
- * Design-basis note seeded by the retired blueprint reference generator (QA ui-wording 2026-09-15). The stored live project and
- * its version snapshots still carry it byte-for-byte; its id and body name the retired blueprint and its asset pack (DECISIONS-v2-2
- * §I "추가 지시": the term stays in README.md only). Matched by id + title + body digest, so a note a user edited is never touched;
- * replaced by the note the vendor sample seeds today (`layout/samples`, same figures). Never read by an engine.
- */
-export const LEGACY_SEED_NOTE = {
-  id: `note-${LEGACY_BLUEPRINT_PREFIX}`,
-  title: '설계 기준',
-  bodyKey: '0748d93d29be797a',
-  replacement: {
-    id: 'note-design-basis',
-    section: 'overview',
-    title: '설계 기준',
-    body:
-      '- 확장 단위(SU)는 AIDC Studio 기본값을 따른다: 2열 × 12랙(연속 배치), 랙 피치 0.6 m, 열 간격 3.42 m, SU 피치 7.3152 m.\n' +
-      '- GB300 NVL72 전력/냉각 사양은 카탈로그 값을 사용한다(출처는 카탈로그 항목 참조): 명판 136 kW, 액체 116 kW / 공기 19.3 kW.\n' +
-      '- 가격, 리드타임, 네트워크 스위치 전력은 추정치이며 견적 확정 시 갱신한다.',
-  },
-} as const;
-
-/** The current vendor-sample note when `note` is the unedited retired seed note, else the note itself (same object). */
-export function canonicalSeedNote<N extends { id: string; section: string; title: string; body: string }>(note: N): N {
-  if (note.id !== LEGACY_SEED_NOTE.id || note.title !== LEGACY_SEED_NOTE.title || textKey(note.body) !== LEGACY_SEED_NOTE.bodyKey) return note;
-  return { ...note, ...LEGACY_SEED_NOTE.replacement };
 }
 
 /** Every legacy key held here (for the per-alias tests and the wording / term guards' allowlist). */

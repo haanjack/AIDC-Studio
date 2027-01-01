@@ -555,19 +555,27 @@ function ItemsTab({ items, selected, onSelect, draft, setDraft, onClone, onNew, 
   return (
     <div className="catalog-list-layout">
       <div>
-        <Section title={t('catalog.filter.title')} actions={<button className="btn sm" onClick={onNew}><Icon name="plus" size={13} />{t('catalog.newItem')}</button>}>
+        <Section title={t('catalog.filter.title')} actions={<div className="row wrap">
+          <button type="button" className="btn sm" data-ro-allow data-reset-filters
+            disabled={!q && [cat, vendor, source, origin].every(v => v === 'all') && Object.values(stdFilter).every(v => v === 'all') && drafts === projectDrafts}
+            onClick={() => {
+              setQ(''); setCat('all'); setVendor('all'); setSource('all'); setOrigin('all');
+              setStdFilter({}); setDraftsToggle(null);
+            }}>{t('catalog.filter.reset')}</button>
+          <button className="btn sm" onClick={onNew}><Icon name="plus" size={13} />{t('catalog.newItem')}</button>
+        </div>}>
           <SearchField guideRegion="catalog-search" label={t('catalog.filter.searchLabel')} placeholder={t('catalog.filter.search')} value={q} onChange={setQ} />
           <div className="row wrap" data-ro-allow style={{ gap: 6 }}>
-            <div style={{ flex: '1 1 140px' }}><Select value={cat} options={[{ value: 'all' as const, label: t('catalog.filter.categoryAll') }, ...categoryOptions(t)]} onChange={setCat} /></div>
-            <div style={{ flex: '1 1 140px' }}><Select value={vendor} options={[{ value: 'all', label: t('catalog.filter.vendorAll') }, ...vendors.map((v) => ({ value: v, label: v }))]} onChange={setVendor} /></div>
-            <div style={{ flex: '1 1 120px' }}><Select value={source} options={[{ value: 'all' as const, label: t('catalog.filter.sourceAll') }, ...sourceOptions(t)]} onChange={setSource} /></div>
-            <div style={{ flex: '1 1 120px' }} data-origin-filter={origin}><Select value={origin} options={[{ value: 'all' as const, label: t('catalog.filter.originAll') }, ...ORIGINS.map((o) => ({ value: o, label: originLabel(t, o) }))]} onChange={setOrigin} /></div>
+            <div style={{ flex: '1 1 140px' }}><Select ariaLabel={t('catalog.filter.categoryAll')} value={cat} options={[{ value: 'all' as const, label: t('catalog.filter.categoryAll') }, ...categoryOptions(t)]} onChange={setCat} /></div>
+            <div style={{ flex: '1 1 140px' }}><Select ariaLabel={t('catalog.filter.vendorAll')} value={vendor} options={[{ value: 'all', label: t('catalog.filter.vendorAll') }, ...vendors.map((v) => ({ value: v, label: v }))]} onChange={setVendor} /></div>
+            <div style={{ flex: '1 1 120px' }}><Select ariaLabel={t('catalog.filter.sourceAll')} value={source} options={[{ value: 'all' as const, label: t('catalog.filter.sourceAll') }, ...sourceOptions(t)]} onChange={setSource} /></div>
+            <div style={{ flex: '1 1 120px' }} data-origin-filter={origin}><Select ariaLabel={t('catalog.filter.originAll')} value={origin} options={[{ value: 'all' as const, label: t('catalog.filter.originAll') }, ...ORIGINS.map((o) => ({ value: o, label: originLabel(t, o) }))]} onChange={setOrigin} /></div>
           </div>
           <div className="row wrap" data-ro-allow style={{ gap: 6, marginTop: 6, alignItems: 'center' }} data-standards-filters>
             <span className="secondary" style={{ fontSize: 12, flex: '0 0 auto' }}>{t('standards.ui.cat.filters')}</span>
             {STANDARDS_FACETS.map((f) => (
               <div key={f} style={{ flex: '1 1 150px' }} data-std-facet={f}>
-                <Select value={stdFilter[f] ?? 'all'} options={[{ value: 'all', label: t('standards.ui.cat.all', { field: facetLabel(f) }) }, ...facetMap[f].map((v) => ({ value: v, label: t(`standards.${FACET_LABEL_KIND[f]}.${v}`) }))]} onChange={(v) => setStdFilter((s) => ({ ...s, [f]: v }))} />
+                <Select ariaLabel={facetLabel(f)} value={stdFilter[f] ?? 'all'} options={[{ value: 'all', label: t('standards.ui.cat.all', { field: facetLabel(f) }) }, ...facetMap[f].map((v) => ({ value: v, label: t(`standards.${FACET_LABEL_KIND[f]}.${v}`) }))]} onChange={(v) => setStdFilter((s) => ({ ...s, [f]: v }))} />
               </div>
             ))}
             <span data-std-drafts={drafts ? 'on' : 'off'}><Toggle label={t('standards.ui.drafts')} checked={drafts} onChange={setDraftsToggle} /></span>
@@ -1098,7 +1106,7 @@ export function ComposerTab({ items, target, onSave, takenIds,seed,onSeedChange,
   const components = useMemo(() => (node ? rackComponentsFor({ node, nodesPerRack: n, switches: swObjs, powerShelves, blanks,...extras }) : []), [node, n, JSON.stringify(switchRows), shelves.count, shelves.units, shelves.ratingKW, blanks, items]); // eslint-disable-line react-hooks/exhaustive-deps
   const placement = useMemo(() => placeRackComponents(components, rack?.rackUnits ?? 48, positions), [components, rack, positions]);
   const result = useMemo(() => {
-    if(seed&&!initial)return {item:null,error:t('rackconfig.unsupported')};
+    if (seed && !initial) return { item: null, error: null };
     if (!node || !rack) return { item: null, error: t('catalog.composer.pick') };
     if (placement.issues.length) return { item: null, error: t('catalog.composer.layoutInvalid') };
     try {
@@ -1117,12 +1125,25 @@ export function ComposerTab({ items, target, onSave, takenIds,seed,onSeedChange,
   const move = (cid: string, dir: 1 | -1) => { setPositions(moveRackComponent(components, rack?.rackUnits ?? 48, positions, cid, dir)); setSelComp(cid); };
   const unit = rack && rack.form !== 'eia-19' ? 'OU' : 'U';
   const itKW = components.reduce((s, c) => s + (c.kw ?? 0), 0);
+  const seedPicker = <SelectField
+    label={t('rackconfig.seed')}
+    value={seed?.id ?? ''}
+    options={[{ value: '', label: t('rackconfig.blank') }, ...items.filter(i => i.category.endsWith('-rack')).map(i => ({ value: i.id, label: i.name }))]}
+    onChange={id => onSeedChange?.(id)}
+  />;
+
+  if (seed && !initial) {
+    return <Section title={t('catalog.composer.title')}>
+      {seedPicker}
+      <p role="status">{t('rackconfig.unsupported')}</p>
+    </Section>;
+  }
 
   return (
     <div className="rack-composer-grid">
       <div>
         <Section title={t('catalog.composer.title')}>
-          <SelectField label={t('rackconfig.seed')} value={seed?.id??''} options={[{value:'',label:t('rackconfig.blank')},...items.filter(i=>i.category.endsWith('-rack')).map(i=>({value:i.id,label:i.name}))]} onChange={id=>onSeedChange?.(id)}/>
+          {seedPicker}
           <p className="hint">{t('rackconfig.basis')}</p>
           <div className="card">
             <SelectField label={t('catalog.composer.node')} value={nodeId} options={nodeOptions} onChange={(v) => { setNodeId(v); setPositions({}); }} hint={t('catalog.composer.nodeHint')} />
