@@ -1,8 +1,10 @@
 # AIDC Studio
 
-**Plan an AI data centre and test how it will run.** Place racks, connect power, cooling and networks, then run a workload against the design. AIDC Studio is a source-available desktop app.
+**Plan an AI data centre and test how it will run.** Place racks, connect power, cooling and networks, then run a workload against the design. AIDC Studio is an open-source desktop app.
 
 [한국어](README.ko.md) · [Download](https://github.com/haanjack/AIDC-Studio/releases/latest) · [What's new](#whats-new) · [User guide](docs/guides/USER-MANUAL.md)
+
+[Video and screenshot credits](https://github.com/haanjack/AIDC-Studio-Media/blob/main/NOTICE)
 
 https://github.com/user-attachments/assets/06d083cc-6242-43dc-b9f0-fa3ba9bbdf72
 
@@ -126,8 +128,8 @@ Catalogue entries distinguish public specifications, announced values and planni
 
 ## Licence
 
-[Apache 2.0-NC](LICENSE) makes the source available under specific restrictions. Section 10 excludes Anthropic and related parties and prohibits knowingly providing the work to them. Independent users may choose their own tools for their own non-Anthropic purposes. Earlier releases retain their original terms. Third-party components and separately licensed assets retain their own licenses.
+The current source is licensed under the [Apache License 2.0](LICENSE). Previously published installers, including [v0.1.24](https://github.com/haanjack/AIDC-Studio/blob/v0.1.24/LICENSE), retain their accompanying terms. Third-party components and assets retain their own licenses.
 
-[Apache 2.0-NC](LICENSE) · [NOTICE](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Apache License 2.0](LICENSE) · [NOTICE](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 Copyright 2026 haanjack

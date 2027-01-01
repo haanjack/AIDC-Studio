@@ -53,3 +53,7 @@ For a disaggregated DeepSeek-R1 workload, open **Fixed-load P/D comparison** and
 ### Find a setting from an assistant answer
 
 Ask “Where do I change the output language?” in the assistant and select **Show on screen**. It opens **Settings → Project** and highlights **Output language**. The built-in help can answer this question with no model connection. To change the app's interface language, use **Settings → General → Screen language**. [Highlighted output language setting](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-assistant-en.jpg)
+
+## License and video assets
+
+The current source is available under the [Apache License 2.0](../../LICENSE). Existing installers retain their accompanying terms. See the [third-party notices](../../THIRD_PARTY_NOTICES.md) for components and equipment models and the [media notices](https://github.com/haanjack/AIDC-Studio-Media/blob/main/NOTICE) for demos and screenshots.

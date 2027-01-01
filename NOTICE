@@ -1,14 +1,9 @@
 AIDC Studio
 Copyright 2026 haanjack
 
-AIDC Studio is distributed under the Apache 2.0-NC License. See LICENSE
-(LICENSE.txt in the web build) for the terms, including Section 10.
-The license text is based on try-works/apachenc, copyright 2026 try-works.
-https://github.com/try-works/apachenc/blob/760e7e12d68dadb5fd0a7af8d3024d78276ca8dc/LICENSE
-The non-binding repository verification notice has been omitted.
-
-This change does not revoke rights granted under earlier releases.
-Separately licensed components retain their own terms.
+AIDC Studio is distributed under the Apache License, Version 2.0. See LICENSE
+(LICENSE.txt in the web build). Earlier release archives retain their
+accompanying terms. Separately licensed components retain their own terms.
 
 Unless required by applicable law or agreed to in writing, software distributed
 under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
@@ -21,7 +16,7 @@ available as NOTICE.txt in the web build and from the application's About dialog
 Third-party software
 --------------------
 This product includes third-party open-source software. Their copyright notices
-and licence texts are in THIRD_PARTY_NOTICES.md (source and container
+and licence texts are in THIRD_PARTY_NOTICES.md (source and desktop
 distributions) and in THIRD_PARTY_NOTICES.txt at the root of the built web
 application, which is linked from the application's About dialog.
 
@@ -39,11 +34,11 @@ Web application bundle:
   Noto Sans SemiBold glyph subset (The Noto Project Authors; Copyright 2015-2021 Google LLC),
   drawn as 3D rack captions - SIL Open Font License 1.1
 
-API server runtime (container image):
+Local API server runtime (desktop application):
   Fastify, @fastify/cors, @fastify/static, JSZip and their dependencies -
   MIT, ISC, BSD-3-Clause, BlueOak-1.0.0 and zlib licences (full list in
   THIRD_PARTY_NOTICES.md)
-  Node.js runtime (container base image) - MIT License and the licences of its
+  Node.js runtime (bundled with Electron) - MIT License and the licences of its
   bundled components
 
 Assets

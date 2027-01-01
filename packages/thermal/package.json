@@ -2,7 +2,7 @@
   "name": "@aidc/thermal",
   "version": "0.1.24",
   "private": true,
-  "license": "LicenseRef-Apache-2.0-NC",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": { ".": "./src/index.ts" },
   "main": "./src/index.ts"

@@ -35,7 +35,7 @@ Other names may be trademarks of their respective owners. The owners' exact lega
 
 ## The "AIDC Studio" name
 
-"AIDC Studio" and its logo identify this project. Section 6 of the Apache 2.0-NC License reserves trademark rights in the project name and logo. Reasonable use of the name to describe the software's origin is permitted. If you distribute a modified version, give it a name that does not suggest it is the original project, or state clearly that it is modified.
+"AIDC Studio" and its logo identify this project. Section 6 of the Apache License 2.0 reserves trademark rights in the project name and logo. Reasonable use of the name to describe the software's origin is permitted. If you distribute a modified version, give it a name that does not suggest it is the original project, or state clearly that it is modified.
 
 ## Reporting a concern
 

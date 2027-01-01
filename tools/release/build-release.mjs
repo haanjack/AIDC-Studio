@@ -203,7 +203,7 @@ async function buildDesktop() {
   mkdirSync(appDir, { recursive: true });
   cpSync(STAGE, appDir, { recursive: true });
   cpSync(join(import.meta.dirname, 'desktop-main.cjs'), join(appDir, 'desktop-main.cjs'));
-  writeFileSync(join(appDir, 'package.json'), JSON.stringify({ name: 'aidc-studio', productName: 'AIDC Studio', version, main: 'desktop-main.cjs', private: true, license: 'LicenseRef-Apache-2.0-NC' }, null, 2));
+  writeFileSync(join(appDir, 'package.json'), JSON.stringify({ name: 'aidc-studio', productName: 'AIDC Studio', version, main: 'desktop-main.cjs', private: true, license: 'Apache-2.0' }, null, 2));
   const outDir = join(ROOT, '.release', 'electron-out');
   rmSync(outDir, { recursive: true, force: true });
   for (const target of targets.platforms) {

@@ -51,3 +51,7 @@ DeepSeek-R1의 **Prefill/Decode 분리**를 켜고 **예상 결과 → 동일 �
 ### 답변에서 설정 위치 찾기
 
 어시스턴트에게 “산출물 언어는 어디서 바꾸나요?”라고 묻고 **화면에서 보기**를 누릅니다. **설정 → 프로젝트**가 열리고 **산출물 언어**에 강조 표시가 붙습니다. 이 질문은 모델 연결 없이도 내장 도움말에서 답할 수 있습니다. 앱 화면의 언어는 **설정 → 일반 → 화면 언어**에서 바꿉니다. [산출물 언어 강조 화면](https://github.com/haanjack/AIDC-Studio/blob/main/docs/images/manual-assistant-ko.jpg)
+
+## 라이선스와 영상 자산
+
+현재 소스에는 [Apache License 2.0](../../LICENSE)이 적용됩니다. 기존 설치 파일은 각 릴리스에 동봉된 조건을 따릅니다. 제3자 구성 요소와 장비 모델은 [제3자 고지](../../THIRD_PARTY_NOTICES.md), 데모 영상과 스크린샷은 [영상 자산 고지](https://github.com/haanjack/AIDC-Studio-Media/blob/main/NOTICE)를 확인하세요.
